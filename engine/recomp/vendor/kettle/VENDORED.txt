@@ -1,0 +1,2 @@
+Vendored from https://github.com/TheSTouch/kettle at commit 81f0aebb25626f59da874e32d0d4620f04d7529b
+(the commit TheSTouch/Mac-To-iOS-Recomp pins as recomp/vendor/kettle). MIT licence: see LICENSE.
