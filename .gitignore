@@ -1,0 +1,39 @@
+# Bring-your-own-files: nothing from a game install, and nothing personal, is ever committed.
+build/
+# Swift Package Manager (app/)
+.build/
+.swiftpm/
+_to_delete/
+__pycache__/
+*.pyc
+.DS_Store
+# The engine's generated per-module profiles and its own work folders
+engine/recomp/profiles/portkit-*.json
+engine/toolchain/
+engine/build/
+engine/cache/
+# A game install dropped anywhere in this checkout
+*.app/
+*.ipa
+*.exe
+*.dll
+*.dylib
+*.assets
+*.resS
+*.resource
+*.unity3d
+*.bank
+*.pak
+globalgamemanagers*
+sharedassets*
+Resources/Data/
+*_Data/
+MonoBleedingEdge/
+# Signing material and archives
+*.mobileprovision
+*.provisionprofile
+*.p12
+*.cer
+*.certSigningRequest
+*.xcarchive
+.env
