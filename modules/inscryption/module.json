@@ -1,0 +1,45 @@
+{
+  "id": "inscryption",
+  "name": "Inscryption",
+  "engines": [
+    "unity-mono"
+  ],
+  "unity": {
+    "versions": [
+      "2021.3"
+    ]
+  },
+  "match": {
+    "bundle_ids": [
+      "com.DanielMullinsGames.Inscryption"
+    ],
+    "steam_app_ids": [
+      1092790
+    ],
+    "assemblies": [
+      "Ibuprogames.OilPaintAsset.dll"
+    ]
+  },
+  "steam": {
+    "app_id": 1092790,
+    "cloud": true,
+    "achievements": true
+  },
+  "entitlements": {
+    "memory": true
+  },
+  "profile": {
+    "touch_keys": [
+      {
+        "label": "Kaycee",
+        "keys": [
+          "leftShift",
+          "k",
+          "m"
+        ]
+      }
+    ],
+    "touch_keys_corner": "left"
+  },
+  "notes": "Untested. Kaycee's Mod is built into the game: it unlocks after one completion, or with Shift+K+M on the start screen (the on-screen Kaycee button). The game's real file browser (GracesGames.SimpleFileBrowser, file-deletion scene) needs sandbox guards."
+}
