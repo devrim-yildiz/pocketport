@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>PortKit</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--card:#f5f5f7;--line:#d2d2d7;--acc:#0a66d6;--ok:#1a7f37;--warn:#9a6700;--err:#cf222e}
+@media(prefers-color-scheme:dark){:root{--bg:#1c1c1e;--fg:#f5f5f7;--mut:#98989d;--card:#2c2c2e;--line:#48484a;--acc:#4da3ff;--ok:#3fb950;--warn:#d29922;--err:#f85149}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;gap:12px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:17px;margin:0;flex:1}main{display:grid;grid-template-columns:340px 1fr;min-height:calc(100vh - 56px)}
+aside{border-right:1px solid var(--line);padding:12px;overflow:auto}section{padding:18px 22px;overflow:auto}
+.game{padding:10px 12px;border-radius:10px;cursor:pointer;margin-bottom:6px;background:var(--card);border:2px solid transparent}
+.game.sel{border-color:var(--acc)}.game b{display:block}.game small{color:var(--mut)}
+.pill{font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);margin-left:6px}
+.ready{color:var(--ok)}.blocked{color:var(--err)}.nomod{color:var(--warn)}
+button,select,input{font:inherit;padding:7px 11px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.45}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0}label{color:var(--mut);font-size:12px;display:block;margin-bottom:3px}
+.chk{padding:3px 0}.chk.ok:before{content:"✓ ";color:var(--ok)}.chk.warn:before{content:"! ";color:var(--warn)}.chk.error:before{content:"✕ ";color:var(--err)}
+pre{background:var(--card);padding:12px;border-radius:10px;max-height:340px;overflow:auto;font-size:12px;white-space:pre-wrap}
+.steps span{display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;border-radius:6px;background:var(--card);font-size:12px}.steps .cur{background:var(--acc);color:#fff}
+hr{border:0;border-top:1px solid var(--line);margin:20px 0}.mut{color:var(--mut)}
+</style></head><body>
+<header><h1>PortKit <span class="mut" id="ver"></span></h1><span id="xcode" class="mut"></span>
+<button id="rescan">Rescan</button><button id="addf">Add folder…</button></header>
+<main><aside id="list"></aside>
+<section id="detail"><p class="mut">Pick a game on the left.</p>
+<hr><h3>Check an .ipa</h3><div class="row"><input id="ipapath" size="46" placeholder="/path/to/Game.ipa"><button id="chk">Check</button></div><div id="ipaout"></div></section></main>
+<script>
+const T="__TOKEN__";let games=[],sel=null,signing=null,poll=null;
+const api=(p,b)=>fetch(p,{method:b?"POST":"GET",headers:{"X-PortKit-Token":T,"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined}).then(r=>r.json());
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function load(){const r=await api("/api/games");games=r.games;document.getElementById("ver").textContent="v"+r.version;drawList()}
+function drawList(){const el=document.getElementById("list");
+ el.innerHTML=games.length?games.map(g=>`<div class="game ${sel&&sel.id==g.id?"sel":""}" data-id="${g.id}"><b>${esc(g.name)}<span class="pill ${g.status=="ready"?"ready":g.status=="blocked"?"blocked":"nomod"}">${esc(g.status)}</span></b><small>${esc(g.store)} · ${esc(g.version)} · Unity ${esc(g.unity)}</small></div>`).join(""):'<p class="mut">No Unity games found. Use “Add folder…”.</p>';
+ el.querySelectorAll(".game").forEach(d=>d.onclick=()=>{sel=games.find(g=>g.id==d.dataset.id);drawList();drawDetail()})}
+function drawDetail(){const g=sel,d=document.getElementById("detail");if(!g)return;
+ const t=(signing?.teams||[]),dv=(signing?.devices||[]);
+ d.querySelector("#game")?.remove();const box=document.createElement("div");box.id="game";
+ box.innerHTML=`<h2>${esc(g.name)} <span class="mut">${esc(g.version)}</span></h2><div class="mut">${esc(g.path)}</div>
+ <div>${g.checks.map(c=>`<div class="chk ${c.level}">${esc(c.text)}</div>`).join("")}</div>
+ ${g.notes?`<p class="mut">${esc(g.notes)}</p>`:""}
+ <div class="row"><div><label>Developer team (your Apple account, via Xcode)</label><select id="team">${t.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.id)})</option>`).join("")||'<option value="">none: sign in to Xcode › Settings › Accounts</option>'}</select></div>
+ <div><label>iPhone / iPad</label><select id="dev">${dv.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} ${esc(x.model)}</option>`).join("")||'<option value="">none paired</option>'}</select></div></div>
+ <div class="row"><button class="primary" id="b-ipa" ${g.status!="ready"?"disabled":""}>Build .ipa</button><button class="primary" id="b-inst" ${g.status!="ready"?"disabled":""}>Build and install on device</button></div>
+ <div id="job"></div>`;d.prepend(box);
+ const go=mode=>start(g,mode);box.querySelector("#b-ipa").onclick=()=>go("ipa");box.querySelector("#b-inst").onclick=()=>go("install")}
+async function start(g,mode){const r=await api("/api/build",{game:g.id,team:document.getElementById("team").value,device:document.getElementById("dev").value,mode});
+ if(r.error){document.getElementById("job").innerHTML=`<div class="chk error">${esc(r.error)}</div>`;return}
+ clearInterval(poll);poll=setInterval(()=>tick(r.job),1500);tick(r.job)}
+async function tick(id){const j=await api("/api/jobs/"+id);
+ document.getElementById("job").innerHTML=`<div class="steps">${j.steps.map((s,i)=>`<span class="${i==j.index&&j.status=="running"?"cur":""}">${esc(s)}</span>`).join("")}</div><p><b>${esc(j.status)}</b> ${esc(j.step)}</p>${j.ipa&&j.status=="done"?`<p class="chk ok">${esc(j.ipa)}</p>`:""}<pre>${esc(j.log.slice(-200).join("\n"))}</pre>`;
+ if(j.status!="running")clearInterval(poll)}
+document.getElementById("rescan").onclick=async()=>{games=(await api("/api/scan",{})).games;drawList()};
+document.getElementById("addf").onclick=async()=>{const f=prompt("Folder that contains game .app bundles:");if(f){games=(await api("/api/folders",{folder:f})).games;drawList()}};
+document.getElementById("chk").onclick=async()=>{const r=await api("/api/check-ipa",{path:document.getElementById("ipapath").value});
+ document.getElementById("ipaout").innerHTML=(r.findings||[]).map(c=>`<div class="chk ${c.level}">${esc(c.text)}</div>`).join("")||esc(r.error)};
+(async()=>{signing=await api("/api/signing");document.getElementById("xcode").textContent=signing.xcode?signing.xcode_version:"Xcode not found";await load();drawDetail()})();
+</script></body></html>
