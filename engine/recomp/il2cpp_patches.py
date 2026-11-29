@@ -165,12 +165,23 @@ static const char* RecompModAssemblyForBytes(const uint8_t* bytes, size_t length
 """
 
 
-def apply(xcode_dir, assembly_order, log=print, mod_assemblies=None):
+def apply(xcode_dir, assembly_order, log=print, mod_assemblies=None, strict=True):
     """assembly_order: assembly names (no .dll) in Mono load order.
-    mod_assemblies: {assembly name: [SHA-256 of each DLL file that loads as it]}."""
+    mod_assemblies: {assembly name: [SHA-256 of each DLL file that loads as it].
+    strict=False (Unity versions other than the one the patches were written for): a patch whose
+    original text is not found is skipped with a warning instead of stopping the build. The patches
+    are gap-fillers that only some games need (reflection modifiers for protobuf-net-style libraries,
+    Mono's assembly order, loading mod DLLs), so a game that needs none builds without them."""
     libil2cpp = os.path.join(xcode_dir, "Il2CppOutputProject", "IL2CPP", "libil2cpp")
     if not os.path.isdir(libil2cpp):
-        raise SystemExit(f"libil2cpp sources not found in {xcode_dir}")
+        if strict:
+            raise SystemExit(f"libil2cpp sources not found in {xcode_dir}")
+        # Unity 2021.3 and older ship libil2cpp prebuilt (Libraries/libil2cpp.a), so there is no source
+        # to patch. The patches only matter for mods loaded from DLLs and a few reflection-heavy
+        # libraries; most games run without them.
+        log("warning: this Unity version ships libil2cpp prebuilt; IL2CPP source patches skipped "
+            "(no mod DLL loading, Mono assembly order not enforced)")
+        return
     mod_assemblies = mod_assemblies or {}
     with open(os.path.join(libil2cpp, MODS_HEADER), "w") as f:
         f.write(mods_header(mod_assemblies))
@@ -181,20 +192,26 @@ def apply(xcode_dir, assembly_order, log=print, mod_assemblies=None):
         src = f.read()
     if MARKER not in src:
         if GET_ASSEMBLIES_ORIGINAL not in src:
-            raise SystemExit(f"IL2CPP patch does not apply to {GET_ASSEMBLIES_FILE}: update recomp/il2cpp_patches.py")
-        src = src.replace(GET_ASSEMBLIES_ORIGINAL, GET_ASSEMBLIES_PATCHED)
-        src = src.replace('#include "vm/Assembly.h"', '#include "vm/Assembly.h"\n#include "' + ORDER_HEADER + '"', 1)
-        with open(path, "w") as f:
-            f.write(src)
-        log(f"patched libil2cpp/{GET_ASSEMBLIES_FILE} (Mono assembly order, {len(assembly_order)} assemblies)")
+            if strict:
+                raise SystemExit(f"IL2CPP patch does not apply to {GET_ASSEMBLIES_FILE}: update recomp/il2cpp_patches.py")
+            log(f"warning: skipped the assembly-order patch: {GET_ASSEMBLIES_FILE} differs in this Unity version")
+        else:
+            src = src.replace(GET_ASSEMBLIES_ORIGINAL, GET_ASSEMBLIES_PATCHED)
+            src = src.replace('#include "vm/Assembly.h"', '#include "vm/Assembly.h"\n#include "' + ORDER_HEADER + '"', 1)
+            with open(path, "w") as f:
+                f.write(src)
+            log(f"patched libil2cpp/{GET_ASSEMBLIES_FILE} (Mono assembly order, {len(assembly_order)} assemblies)")
     if "RecompModAssemblyForBytes" not in src:
         if LOAD_RAW_ORIGINAL not in src:
-            raise SystemExit(f"IL2CPP patch (Assembly.Load of bytes) does not apply to {GET_ASSEMBLIES_FILE}: "
-                             "update recomp/il2cpp_patches.py")
-        src = src.replace(LOAD_RAW_ORIGINAL, LOAD_RAW_PATCHED)
-        with open(path, "w") as f:
-            f.write(src)
-        log(f"patched libil2cpp/{GET_ASSEMBLIES_FILE} (Assembly.Load of mod DLLs, {len(mod_assemblies)} compiled in)")
+            if strict:
+                raise SystemExit(f"IL2CPP patch (Assembly.Load of bytes) does not apply to {GET_ASSEMBLIES_FILE}: "
+                                 "update recomp/il2cpp_patches.py")
+            log("warning: skipped the Assembly.Load(bytes) patch: this Unity version differs (mods cannot load)")
+        else:
+            src = src.replace(LOAD_RAW_ORIGINAL, LOAD_RAW_PATCHED)
+            with open(path, "w") as f:
+                f.write(src)
+            log(f"patched libil2cpp/{GET_ASSEMBLIES_FILE} (Assembly.Load of mod DLLs, {len(mod_assemblies)} compiled in)")
     for rel, original in PATCHES:
         path = os.path.join(libil2cpp, rel)
         with open(path) as f:
@@ -202,7 +219,10 @@ def apply(xcode_dir, assembly_order, log=print, mod_assemblies=None):
         if MARKER in src:
             continue
         if original not in src:
-            raise SystemExit(f"IL2CPP patch does not apply to {rel}: this Unity version differs; update recomp/il2cpp_patches.py")
+            if strict:
+                raise SystemExit(f"IL2CPP patch does not apply to {rel}: this Unity version differs; update recomp/il2cpp_patches.py")
+            log(f"warning: skipped the patch to {rel}: this Unity version differs")
+            continue
         src = src.replace(original, EMPTY_TYPE_ARRAY + " " + MARKER)
         missing = [inc for inc in INCLUDES if inc not in src]
         if missing:
