@@ -928,7 +928,29 @@ def merge_boot_config(shell_cfg, game_cfg, out):
             f.write(f"{k}={v}\n")
 
 
-def xcode(work, team):
+# Entitlements for games whose profile sets "memory_entitlements": true: iOS gives an app about
+# half the device's RAM by default; these ask for more. Needs a paid developer account, and
+# Xcode's automatic provisioning adds the capabilities to the app's ID.
+MEMORY_ENTITLEMENTS = {
+    "com.apple.developer.kernel.increased-memory-limit": True,
+    "com.apple.developer.kernel.extended-virtual-addressing": True,
+}
+
+
+def write_entitlements(game, work):
+    """work/App.entitlements for a profile with "memory_entitlements"; its path, else None."""
+    profile = game_profile(game) if game is not None else None
+    if not (profile or {}).get("memory_entitlements"):
+        return None
+    path = os.path.join(work, "App.entitlements")
+    with open(path, "wb") as f:
+        plistlib.dump(MEMORY_ENTITLEMENTS, f)
+    log(f"entitlements: {', '.join(MEMORY_ENTITLEMENTS)} -> {path}")
+    return path
+
+
+def xcode(work, team, game=None):
+    log("== stage xcode: compile and sign (10-40 min)")
     proj = os.path.join(work, "xcode", "Unity-iPhone.xcodeproj")
     derived = os.path.join(work, "DerivedData")
     sources = sum(1 for _, _, files in os.walk(os.path.join(work, "xcode"))

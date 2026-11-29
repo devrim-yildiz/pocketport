@@ -197,7 +197,7 @@ def cmd_unity(rest):
             elif s == "inject":
                 u.inject(game, work)
             elif s == "xcode":
-                u.xcode(work, a.team)
+                u.xcode(work, a.team, game)
             elif s == "install":
                 u.install(work, a.device)
                 u.push_mods(game, work, a.device, bundle_id)
