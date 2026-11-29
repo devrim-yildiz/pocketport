@@ -41,7 +41,9 @@ namespace Recomp
             PlayerSettings.SetApiCompatibilityLevel(ios, ApiCompatibilityLevel.NET_Unity_4_8);
             PlayerSettings.SetManagedStrippingLevel(ios, ManagedStrippingLevel.Minimal);
             PlayerSettings.SetIl2CppCompilerConfiguration(ios, Il2CppCompilerConfiguration.Release);
+#if UNITY_2022_2_OR_NEWER
             PlayerSettings.SetIl2CppCodeGeneration(ios, Il2CppCodeGeneration.OptimizeSize);
+#endif
             // The game's scenes use engine classes the empty shell scene does not,
             // so every native engine module must stay in the player.
             PlayerSettings.stripEngineCode = false;
@@ -124,17 +126,23 @@ namespace Recomp
             // game's own data after inject, so the trampoline answers for them. The whole method body
             // is replaced: Unity 6000.0 asks per edge, 6000.5 once for all edges.
             var controller = Path.Combine(xcodeDir, "Classes/UI/UnityViewControllerBase+iOS.mm");
-            var source = File.ReadAllText(controller);
+            // Older Unity versions lay this out differently: the edge-gesture tweak is optional.
+            var source = File.Exists(controller) ? File.ReadAllText(controller) : null;
+            if (source == null) Debug.LogWarning("[recomp] no UnityViewControllerBase+iOS.mm; skipping the edge-gesture tweak");
+            if (source != null)
             foreach (var (method, body) in new[] {
                 ("- (UIRectEdge)preferredScreenEdgesDeferringSystemGestures", "return UIRectEdgeAll;"),
                 ("- (BOOL)prefersHomeIndicatorAutoHidden", "return YES;") })
             {
                 var found = Regex.Match(source, Regex.Escape(method) + @"\s*\{.*?\n\}", RegexOptions.Singleline);
                 if (!found.Success)
-                    throw new Exception("UnityViewControllerBase+iOS.mm no longer has: " + method);
+                {
+                    Debug.LogWarning("[recomp] UnityViewControllerBase+iOS.mm has no: " + method + " (skipped)");
+                    continue;
+                }
                 source = source.Remove(found.Index, found.Length).Insert(found.Index, method + "\n{\n    " + body + "\n}");
             }
-            File.WriteAllText(controller, source);
+            if (source != null) File.WriteAllText(controller, source);
 
             var projPath = PBXProject.GetPBXProjectPath(xcodeDir);
             var proj = new PBXProject();

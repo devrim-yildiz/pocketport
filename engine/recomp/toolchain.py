@@ -15,6 +15,9 @@ from recomp import events, paths
 
 BASE = "https://download.unity3d.com/download_unity"
 UNITY_TEAM = "9QW8UQUTAA"
+# Unity's installers from 2022 and earlier are signed by Unity Technologies ApS, a second Developer ID
+# team. Both are Unity's; the signature must still validate (pkgutil) and name Unity Technologies.
+UNITY_TEAMS = (UNITY_TEAM, "BVPN9UFA9B")
 
 
 def log(msg):
@@ -52,8 +55,9 @@ def fetch(url, dest, label):
 
 def verify(pkg):
     out = subprocess.run(["pkgutil", "--check-signature", pkg], capture_output=True, text=True).stdout
-    if "Developer ID Installer: Unity Technologies" not in out or UNITY_TEAM not in out:
-        sys.exit(f"{pkg}: not signed by Unity Technologies ({UNITY_TEAM}):\n{out}")
+    if ("Status: signed by a developer certificate issued by Apple" not in out
+            or "Developer ID Installer: Unity Technologies" not in out or not any(t in out for t in UNITY_TEAMS)):
+        sys.exit(f"{pkg}: not signed by Unity Technologies ({' or '.join(UNITY_TEAMS)}):\n{out}")
 
 
 def expand(pkg, scratch):

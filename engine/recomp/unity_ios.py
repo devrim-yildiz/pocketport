@@ -352,6 +352,7 @@ def prepare(game, work, unity, ios):
             f.write(native_meta("recomp_native_stubs.c"))
     applied = apply_profiles(game, game_dlls, plugins)
     shims = build_shims(game, os.path.join(work, "shims"))
+    applied = apply_profiles(game, game_dlls, plugins, shims)
     for dll in shims:
         shutil.copy2(dll, plugins)
     game_dlls += [os.path.basename(d) for d in shims]
@@ -607,7 +608,7 @@ def write_save_info(game, xcode_dir):
     log(f"Info.plist: RecompGame={game.name}, RecompSavesMode={info['RecompSavesMode']}")
 
 
-def apply_profiles(game, game_dlls, plugins):
+def apply_profiles(game, game_dlls, plugins, shims=()):
     """Per-game compatibility rules (recomp/profiles/*.json) for code that cannot run on iOS."""
     applied = []
     for name in sorted(os.listdir(PROFILES)):
@@ -701,7 +702,7 @@ def player(game, work, unity, bundle_id, team):
     # -disable-assembly-updater: the API Updater otherwise scans every precompiled
     # game assembly for obsolete Unity APIs, which never finishes on large games
     # and is pointless since they were built against this exact Unity version.
-    cmd = [exe, "-batchmode", "-nographics", "-quit", "-disable-assembly-updater",
+    rest = ["-disable-assembly-updater",
            "-projectPath", shell, "-buildTarget", "iOS",
            "-executeMethod", "Recomp.Build.Run", "-logFile", logfile,
            "-recompOut", out, "-recompBundleId", bundle_id, "-recompTeam", team,
@@ -719,7 +720,7 @@ def player(game, work, unity, bundle_id, team):
     follow_unity_log(logfile, proc)
     if proc.returncode != 0 or not os.path.isdir(out):
         tail = subprocess.run(["tail", "-60", logfile], capture_output=True, text=True).stdout
-        sys.exit(f"Unity build failed ({proc.returncode}). Last log lines:\n{tail}")
+        sys.exit(f"Unity build failed. Last log lines:\n{tail}")
     log(f"Xcode project: {out}")
 
 
@@ -798,6 +799,7 @@ def patch_target_platform(path, target):
 
 
 def inject(game, work):
+    log("== stage inject: game data, saves, Steam, textures")
     xcode = os.path.join(work, "xcode")
     data = os.path.join(xcode, "Data")
     if not os.path.isdir(data):
@@ -845,14 +847,18 @@ def inject(game, work):
     from recomp import il2cpp_patches, pyenv
     with open(os.path.join(game.data, "ScriptingAssemblies.json")) as f:
         listed = [n[:-4] if n.endswith(".dll") else n for n in json.load(f)["names"]]
-    il2cpp_patches.apply(xcode, ["mscorlib"] + [n for n in listed if n != "mscorlib"], log, mod_asms)
+    il2cpp_patches.apply(xcode, ["mscorlib"] + [n for n in listed if n != "mscorlib"], log, mod_asms,
+                         strict=str(game.unity_version).startswith("6000"))
     events.progress(None, "Converting textures to ASTC")
     run([pyenv.python(), "-I", os.path.join(ROOT, "recomp", "textures.py"), data,
          os.path.join(paths.HOME, "cache", "bundles", game.slug)])
     icns = game_icon(game)
     appiconset = os.path.join(xcode, "Unity-iPhone", "Images.xcassets", "AppIcon.appiconset")
     if icns and os.path.isdir(appiconset):
-        run([pyenv.python(), "-I", os.path.join(ROOT, "recomp", "appicon.py"), icns, appiconset])
+        try:
+            run([pyenv.python(), "-I", os.path.join(ROOT, "recomp", "appicon.py"), icns, appiconset])
+        except subprocess.CalledProcessError:
+            log("warning: could not convert the game's icon; the port keeps Unity's default icon")
     for dirpath, _, files in os.walk(data):
         for n in files:
             p = os.path.join(dirpath, n)
@@ -861,6 +867,9 @@ def inject(game, work):
             if patch_target_platform(p, TARGET_IOS):
                 patched += 1
     log(f"game data injected into {data} ({patched} serialized files retargeted to iOS)")
+
+
+# Unity 2021.3/2022.3 create the window for the "startup scene", which is nil before the manifest's scene connects.
 
 
 def game_icon(game):
@@ -872,6 +881,8 @@ def game_icon(game):
     if not path.endswith(".icns"):
         path += ".icns"
     return path if os.path.exists(path) else None
+
+
 
 
 def merge_boot_config(shell_cfg, game_cfg, out):
