@@ -41,8 +41,8 @@ def _install(exe):
     subprocess.run([exe, "-m", "venv", "--clear", VENV], check=True)
     py = os.path.join(VENV, "bin", "python")
     subprocess.run([py, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--upgrade", "pip"], check=False)
-    subprocess.run([py, "-m", "pip", "install", "-q", "--disable-pip-version-check", "--only-binary=:all:",
-                    *REQUIREMENTS], check=True)
+    subprocess.run([py, "-m", "pip", "install", "-q", "--disable-pip-version-check", *REQUIREMENTS], check=True)
+    subprocess.run([py, "-c", "import UnityPy, astc_encoder, texture2ddecoder"], check=True)
 
 
 def _install_with_uv():
@@ -70,8 +70,8 @@ def python():
     tried = []
     for cand in dict.fromkeys(_candidates()):
         ver = _version(cand)
-        if not ver:
-            continue
+        if not ver or tuple(map(int, ver.split("."))) >= (3, 14):
+            continue  # too new for prebuilt texture packages: uv's Python 3.12 below instead
         print(f"[recomp]   trying Python {ver} ({cand})", flush=True)
         try:
             _install(cand)
