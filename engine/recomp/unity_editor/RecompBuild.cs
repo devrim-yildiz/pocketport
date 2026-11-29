@@ -26,7 +26,28 @@ namespace Recomp
             return fallback;
         }
 
+        static int exitCode = 0;
+
+        // Windowed Unity runs -executeMethod from inside its launch notification; a build
+        // started there deadlocks on the first repaint. So in a window, wait until launch
+        // has finished, build, then quit by hand. Batchmode builds right away (-quit).
         public static void Run()
+        {
+            if (Application.isBatchMode) { RunNow(); return; }
+            int ticks = 0;
+            EditorApplication.CallbackFunction step = null;
+            step = () =>
+            {
+                if (++ticks < 30) return;
+                EditorApplication.update -= step;
+                try { RunNow(); }
+                catch (Exception e) { Debug.LogError("[recomp] " + e); exitCode = 1; }
+                EditorApplication.Exit(exitCode);
+            };
+            EditorApplication.update += step;
+        }
+
+        static void RunNow()
         {
             var output = Arg("-recompOut");
             var ios = NamedBuildTarget.iOS;
@@ -83,7 +104,8 @@ namespace Recomp
             Debug.Log($"[recomp] build result: {report.summary.result}, {report.summary.totalErrors} errors");
             if (report.summary.result != BuildResult.Succeeded)
             {
-                EditorApplication.Exit(1);
+                exitCode = 1;
+                if (Application.isBatchMode) EditorApplication.Exit(1);
                 return;
             }
             PostProcess(output);

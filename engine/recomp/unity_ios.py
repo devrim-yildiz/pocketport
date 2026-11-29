@@ -716,9 +716,34 @@ def player(game, work, unity, bundle_id, team):
     # folder that inject or an interrupted build left behind: start clean.
     shutil.rmtree(os.path.join(work, "shell-data"), ignore_errors=True)
     shutil.rmtree(out, ignore_errors=True)
-    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    follow_unity_log(logfile, proc)
-    if proc.returncode != 0 or not os.path.isdir(out):
+    # Headless (-batchmode) first. Some Unity versions, notably 2021.3 on a recent macOS, will not use the
+    # Hub's Personal licence without a window and abort with "Failed to activate/update license"; the same
+    # editor started with a window licenses fine. So one licence failure retries with a window (it opens
+    # briefly and quits itself). PORTKIT_UNITY_GUI=1 starts with the window.
+    def attempt(gui):
+        flags = [] if gui else ["-batchmode", "-nographics", "-quit"]
+        if os.path.exists(logfile):
+            os.remove(logfile)
+        shutil.rmtree(os.path.join(work, "shell-data"), ignore_errors=True)
+        shutil.rmtree(out, ignore_errors=True)
+        proc = subprocess.Popen([exe, *flags, *rest], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        follow_unity_log(logfile, proc)
+        return proc.returncode == 0 and os.path.isdir(out)
+
+    def licence_failure():
+        try:
+            with open(logfile, errors="replace") as f:
+                text = f.read()
+        except OSError:
+            return False
+        return "Failed to activate/update license" in text or "Access token is unavailable" in text
+
+    gui = os.environ.get("PORTKIT_UNITY_GUI") == "1"
+    ok = attempt(gui)
+    if not ok and not gui and licence_failure():
+        log("Unity could not use your licence headless; retrying once with a window (it closes itself)")
+        ok = attempt(True)
+    if not ok:
         tail = subprocess.run(["tail", "-60", logfile], capture_output=True, text=True).stdout
         sys.exit(f"Unity build failed. Last log lines:\n{tail}")
     log(f"Xcode project: {out}")
