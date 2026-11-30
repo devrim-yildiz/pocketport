@@ -958,10 +958,16 @@ def xcode(work, team, game=None):
     compiled = [0]
     tail = []
 
+    errors = []
+    xlog = open(os.path.join(work, "xcodebuild.log"), "w")
+
     def on_line(line):
+        xlog.write(line + "\n")
         events.check_hints(line)
         tail.append(line)
         del tail[:-40]
+        if (" error: " in line or line.startswith("error:") or "ld: " in line) and len(errors) < 40:
+            errors.append(line)
         if line.startswith("CompileC "):
             compiled[0] += 1
             if compiled[0] % 20 == 0:
@@ -971,13 +977,74 @@ def xcode(work, team, game=None):
         elif " error: " in line:
             events.emit("log", line=line)
 
-    try:
+    no_memory = os.path.join(work, ".no-memory-entitlements")  # this team cannot sign them (learned once)
+    entitlements = None if os.path.exists(no_memory) else write_entitlements(game, work)
+    extra = [f"CODE_SIGN_ENTITLEMENTS={entitlements}"] if entitlements else []
+
+    def drop_memory_entitlements():
+        """Empty every entitlements file the project points at, so automatic provisioning stops
+        asking for the capabilities, and forget Xcode's cached build description."""
+        empty = plistlib.dumps({})
+        for p in (os.path.join(work, "xcode", "Unity-iPhone", "recomp.entitlements"),
+                  os.path.join(work, "App.entitlements")):
+            if os.path.exists(p):
+                with open(p, "wb") as f:
+                    f.write(empty)
+        shutil.rmtree(os.path.join(derived, "Build", "Intermediates.noindex", "XCBuildData"), ignore_errors=True)
+        open(no_memory, "w").close()
+
+    if os.path.exists(no_memory):
+        drop_memory_entitlements()
+    # Older Unity trampolines (2021.3) predate current Xcode: bitcode is gone, and newer clang turns a
+    # few long-standing warnings in generated IL2CPP code into errors. Harmless on Unity 6 projects.
+    extra += ["ENABLE_BITCODE=NO", "IPHONEOS_DEPLOYMENT_TARGET=17.0",
+              "OTHER_CFLAGS=$(inherited) -Wno-error=incompatible-function-pointer-types -Wno-error=int-conversion "
+              "-Wno-error=implicit-function-declaration -Wno-error=deprecated-declarations",
+              "GCC_TREAT_WARNINGS_AS_ERRORS=NO", "SWIFT_TREAT_WARNINGS_AS_ERRORS=NO"]
+    log(f"xcodebuild log: {os.path.join(work, 'xcodebuild.log')}")
+    if os.environ.get("RECOMP_UNSIGNED") == "1":
+        # Unsigned build for people who sign the .ipa themselves (their own certificate and profile).
+        log("unsigned build: no team, no provisioning; sign the .ipa with your own certificate")
+        try:
+            stream(["xcodebuild", "-project", proj, "-scheme", "Unity-iPhone", "-configuration", "Release",
+                    "-destination", "generic/platform=iOS", "-derivedDataPath", derived,
+                    "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=",
+                    "CODE_SIGN_ENTITLEMENTS=", "DEVELOPMENT_TEAM=", "PROVISIONING_PROFILE_SPECIFIER=",
+                    *[x for x in extra if not x.startswith("CODE_SIGN_ENTITLEMENTS=")], "build"], on_line)
+        except subprocess.CalledProcessError:
+            xlog.close()
+            sys.exit("xcodebuild failed. Errors:\n" + ("\n".join(dict.fromkeys(errors)) or "(none matched)")
+                     + "\nLast lines:\n" + "\n".join(tail) + f"\nFull log: {os.path.join(work, 'xcodebuild.log')}")
+        xlog.close()
+        products = os.path.join(derived, "Build", "Products", "Release-iphoneos")
+        log(f"built (unsigned): {', '.join(os.path.join(products, n) for n in os.listdir(products) if n.endswith('.app'))}")
+        return
+
+    def build(settings):
         stream(["xcodebuild", "-project", proj, "-scheme", "Unity-iPhone", "-configuration", "Release",
                 "-destination", "generic/platform=iOS", "-derivedDataPath", derived,
-                "-allowProvisioningUpdates", f"DEVELOPMENT_TEAM={team}", "CODE_SIGN_STYLE=Automatic",
-                "build"], on_line)
+                "-allowProvisioningUpdates", "-allowProvisioningDeviceRegistration",
+                f"DEVELOPMENT_TEAM={team}", "CODE_SIGN_STYLE=Automatic", *settings, "build"], on_line)
+
+    signing_words = ("personal development team", "does not support", "capabilit", "entitlement",
+                     "provisioning profile", "increased-memory", "extended-virtual")
+    try:
+        try:
+            build(extra)
+        except subprocess.CalledProcessError:
+            if not any(w in e.lower() for e in errors for w in signing_words):
+                raise
+            # A free (personal) team cannot sign the memory entitlements: build once more without them.
+            log("warning: this team cannot sign the memory entitlements (a paid developer account can); "
+                "building without them")
+            errors.clear()
+            drop_memory_entitlements()
+            build([x for x in extra if not x.startswith("CODE_SIGN_ENTITLEMENTS=")])
     except subprocess.CalledProcessError:
-        sys.exit("xcodebuild failed. Last lines:\n" + "\n".join(tail))
+        xlog.close()
+        sys.exit("xcodebuild failed. Errors:\n" + ("\n".join(dict.fromkeys(errors)) or "(none matched)")
+                 + "\nLast lines:\n" + "\n".join(tail) + f"\nFull log: {os.path.join(work, 'xcodebuild.log')}")
+    xlog.close()
     products = os.path.join(derived, "Build", "Products", "Release-iphoneos")
     apps = [n for n in os.listdir(products) if n.endswith(".app")]
     log(f"built: {', '.join(os.path.join(products, a) for a in apps)}")
