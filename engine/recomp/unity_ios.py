@@ -1049,30 +1049,44 @@ extern "C" __attribute__((used, visibility("default"))) int RecompUnityReady(voi
 """
 
 
+def native_files():
+    """Exactly the native sources prepare() copies into the shell: top-level recomp/native files and the
+    Steam runtime's files (Kettle's and ours), by file name. One list, so a refresh cannot pick another
+    file of the same name from a subfolder (recomp/native has old copies, e.g. RecompSteam/deprecated)."""
+    from recomp import steam_runtime
+    files = {}
+    for n in sorted(os.listdir(NATIVE_SRC)):
+        src = os.path.join(NATIVE_SRC, n)
+        if n in NATIVE_SKIP or not os.path.isfile(src) or not n.endswith((".c", ".m", ".mm")):
+            continue
+        files[n] = src
+    for src in steam_runtime.files():
+        files[os.path.basename(src)] = src
+    return files
+
+
 def refresh_native(work, xcode):
     """Copy the engine's current native sources over the copies in the shell and in Unity's Xcode project,
-    so a resumed build (inject + xcode, no Unity) picks up fixes to recomp/native. Only files that are
-    already there are refreshed; new files still need the full build."""
+    so a resumed build (inject + xcode, no Unity) picks up fixes to them. Only files already there."""
     targets = [os.path.join(work, "shell", "Assets", "Plugins", "iOS"),
                os.path.join(xcode, "Libraries", "Plugins", "iOS")]
-    updated = 0
-    for dirpath, _, files in os.walk(NATIVE_SRC):
-        for n in files:
-            src = os.path.join(dirpath, n)
-            with open(src, "rb") as f:
-                new = f.read()
-            for t in targets:
-                dst = os.path.join(t, n)
-                if os.path.isfile(dst):
-                    with open(dst, "rb") as f:
-                        if f.read() == new:
-                            continue
-                    with open(dst, "wb") as f:
-                        f.write(new)
-                    if t == targets[1]:
-                        updated += 1
+    updated = []
+    for n, src in native_files().items():
+        with open(src, "rb") as f:
+            new = f.read()
+        for t in targets:
+            dst = os.path.join(t, n)
+            if not os.path.isfile(dst):
+                continue
+            with open(dst, "rb") as f:
+                if f.read() == new:
+                    continue
+            with open(dst, "wb") as f:
+                f.write(new)
+            if t == targets[1]:
+                updated.append(n)
     if updated:
-        log(f"native sources refreshed in the Xcode project: {updated} file(s)")
+        log(f"native sources refreshed in the Xcode project: {', '.join(updated)}")
 
 
 def add_ready_hook(xcode):
