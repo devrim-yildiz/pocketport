@@ -862,6 +862,9 @@ def inject(game, work):
     # The shell's boot.config carries iOS player switches; keep the game's build guid.
     merge_boot_config(os.path.join(shell_data, "boot.config"), os.path.join(game.data, "boot.config"),
                       os.path.join(data, "boot.config"))
+    refresh_native(work, xcode)
+    add_ready_hook(xcode)
+    adopt_scene_lifecycle(xcode)
     register_shims(game, data)
     mod_asms = mod_assemblies(work)
     register_mods(data, mod_asms)
@@ -1040,6 +1043,54 @@ def adopt_scene_lifecycle(xcode):
         log(f"scene lifecycle: {rel}: {n} use(s) of the main screen's size now follow the scene")
 
 
+READY_MARKER = "// recomp: unity ready"
+READY_HOOK = READY_MARKER + """
+extern "C" __attribute__((used, visibility("default"))) int RecompUnityReady(void) { return _unityAppReady ? 1 : 0; }
+"""
+
+
+def refresh_native(work, xcode):
+    """Copy the engine's current native sources over the copies in the shell and in Unity's Xcode project,
+    so a resumed build (inject + xcode, no Unity) picks up fixes to recomp/native. Only files that are
+    already there are refreshed; new files still need the full build."""
+    targets = [os.path.join(work, "shell", "Assets", "Plugins", "iOS"),
+               os.path.join(xcode, "Libraries", "Plugins", "iOS")]
+    updated = 0
+    for dirpath, _, files in os.walk(NATIVE_SRC):
+        for n in files:
+            src = os.path.join(dirpath, n)
+            with open(src, "rb") as f:
+                new = f.read()
+            for t in targets:
+                dst = os.path.join(t, n)
+                if os.path.isfile(dst):
+                    with open(dst, "rb") as f:
+                        if f.read() == new:
+                            continue
+                    with open(dst, "wb") as f:
+                        f.write(new)
+                    if t == targets[1]:
+                        updated += 1
+    if updated:
+        log(f"native sources refreshed in the Xcode project: {updated} file(s)")
+
+
+def add_ready_hook(xcode):
+    """RecompUnityReady(): whether the player has started, for native code that must not touch the engine
+    earlier (RecompUnityPause.c). Uses the trampoline's _unityAppReady; skipped where it has none."""
+    ctrl = os.path.join(xcode, "Classes", "UnityAppController.mm")
+    if not os.path.isfile(ctrl):
+        return
+    with open(ctrl) as f:
+        src = f.read()
+    if READY_MARKER in src:
+        return
+    if not re.search(r"^bool\s+_unityAppReady\b", src, re.M):
+        log("warning: UnityAppController.mm has no _unityAppReady; early pause requests are not deferred")
+        return
+    with open(ctrl, "a") as f:
+        f.write("\n\n" + READY_HOOK)
+    log("added RecompUnityReady (native code waits for the player to start)")
 
 
 def game_icon(game):
