@@ -894,7 +894,152 @@ def inject(game, work):
     log(f"game data injected into {data} ({patched} serialized files retargeted to iOS)")
 
 
+# iOS 27 SDK: an app without a UIScene manifest is stopped at launch
+# (UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption -> SIGTRAP). Unity 6 trampolines bring their
+# own scene support; older ones (2021.3, 2022.3) only use the app-delegate lifecycle. For those, add a manifest
+# and a scene delegate that hands Unity's window to the scene and forwards the scene lifecycle to
+# UnityAppController's app-delegate methods (which UIKit no longer calls once scenes are adopted).
+SCENE_MARKER = "// recomp: scene lifecycle"
+SCENE_DELEGATE = SCENE_MARKER + """
+@interface RecompSceneDelegate : UIResponder <UIWindowSceneDelegate>
+@property (strong, nonatomic) UIWindow* window;
+@end
+
+@implementation RecompSceneDelegate
+// Unity makes its window in didFinishLaunching, before any scene exists; it joins the scene here.
+- (void)attach:(UIScene*)scene
+{
+    if (self.window || ![scene isKindOfClass: [UIWindowScene class]]) return;
+    UIWindow* w = GetAppController().window;
+    if (!w) { ::printf("[recomp] scene: Unity has no window yet\\n"); return; }
+    UIWindowScene* ws = (UIWindowScene*)scene;
+    w.windowScene = ws;
+    w.frame = ws.coordinateSpace.bounds;
+    self.window = w;
+    [w makeKeyAndVisible];
+    ::printf("[recomp] scene: Unity window attached (%.0fx%.0f)\\n", w.frame.size.width, w.frame.size.height);
+}
+// Unity's views follow the scene's size: at attach, on activation, and whenever the scene's
+// geometry changes (rotation, a foldable opening, Stage Manager).
+- (void)relayout:(UIWindowScene*)ws
+{
+    UIWindow* w = self.window;
+    if (!w || !ws) return;
+    CGRect b = ws.coordinateSpace.bounds;
+    if (!CGRectEqualToRect(w.frame, b)) w.frame = b;
+    UIView* root = GetAppController().rootView;
+    if (root)
+    {
+        root.frame = w.bounds;
+        [root setNeedsLayout];
+        [root layoutIfNeeded];
+    }
+    ::printf("[recomp] scene: layout %.0fx%.0f\\n", b.size.width, b.size.height);
+}
+- (void)windowScene:(UIWindowScene*)ws didUpdateCoordinateSpace:(id<UICoordinateSpace>)previous
+    interfaceOrientation:(UIInterfaceOrientation)orientation traitCollection:(UITraitCollection*)traits
+{
+    [self relayout: ws];
+}
+- (void)scene:(UIScene*)scene willConnectToSession:(UISceneSession*)session options:(UISceneConnectionOptions*)options
+{
+    ::printf("[recomp] scene connected\\n");
+    [self attach: scene];
+}
+- (void)sceneWillEnterForeground:(UIScene*)scene
+{
+    [self attach: scene];
+    [GetAppController() applicationWillEnterForeground: [UIApplication sharedApplication]];
+}
+- (void)sceneDidBecomeActive:(UIScene*)scene
+{
+    [self attach: scene];
+    [GetAppController() applicationDidBecomeActive: [UIApplication sharedApplication]];
+    if ([scene isKindOfClass: [UIWindowScene class]]) [self relayout: (UIWindowScene*)scene];
+}
+- (void)sceneWillResignActive:(UIScene*)scene   { [GetAppController() applicationWillResignActive: [UIApplication sharedApplication]]; }
+- (void)sceneDidEnterBackground:(UIScene*)scene { [GetAppController() applicationDidEnterBackground: [UIApplication sharedApplication]]; }
+@end
+
+// The size Unity lays its views out to: the scene's, once its window has one (UIScreen.mainScreen
+// is deprecated and need not match the scene), else the main screen's.
+extern "C" CGRect RecompScreenBounds(void)
+{
+    UIWindow* w = GetAppController().window;
+    if (w && w.windowScene) return w.windowScene.coordinateSpace.bounds;
+    return [UIScreen mainScreen].bounds;
+}
+"""
+BOUNDS_DECL = 'extern "C" CGRect RecompScreenBounds(void);  // recomp: scene bounds\n'
+BOUNDS_FILES = ["Classes/UI/UnityAppController+ViewHandling.mm", "Classes/UI/UnityView.mm", "Classes/UI/SplashScreen.mm"]
 # Unity 2021.3/2022.3 create the window for the "startup scene", which is nil before the manifest's scene connects.
+WINDOW_FOR_SCENE = "_window = [[UIWindow alloc] initWithWindowScene: [self pickStartupWindowScene: application.connectedScenes]];"
+WINDOW_FOR_SCENE_FIXED = ("{ UIWindowScene* recompScene = [self pickStartupWindowScene: application.connectedScenes]; "
+                          "_window = recompScene ? [[UIWindow alloc] initWithWindowScene: recompScene] "
+                          ": [[UIWindow alloc] initWithFrame: [UIScreen mainScreen].bounds]; }")
+
+
+def adopt_scene_lifecycle(xcode):
+    """Scene manifest + RecompSceneDelegate for trampolines that predate UIScene support. Idempotent."""
+    classes = os.path.join(xcode, "Classes")
+    has_own = False
+    for dirpath, _, files in os.walk(classes):
+        for n in files:
+            if n.endswith((".mm", ".m", ".h")):
+                with open(os.path.join(dirpath, n), errors="ignore") as f:
+                    src = f.read()
+                if "UIWindowSceneDelegate" in src and SCENE_MARKER not in src:
+                    has_own = True
+    info = os.path.join(xcode, "Info.plist")
+    with open(info, "rb") as f:
+        plist = plistlib.load(f)
+    if has_own:
+        log("scene lifecycle: this Unity trampoline supports UIScene itself")
+        return
+    plist["UIApplicationSceneManifest"] = {
+        "UIApplicationSupportsMultipleScenes": False,
+        "UISceneConfigurations": {"UIWindowSceneSessionRoleApplication": [{
+            "UISceneConfigurationName": "Default Configuration",
+            "UISceneDelegateClassName": "RecompSceneDelegate"}]},
+    }
+    with open(info, "wb") as f:
+        plistlib.dump(plist, f)
+    ctrl = os.path.join(classes, "UnityAppController.mm")
+    with open(ctrl) as f:
+        src = f.read()
+    if WINDOW_FOR_SCENE in src:
+        src = src.replace(WINDOW_FOR_SCENE, WINDOW_FOR_SCENE_FIXED)
+        with open(ctrl, "w") as f:
+            f.write(src)
+        log("scene lifecycle: Unity's window starts without a scene and joins it on connect")
+    elif "initWithWindowScene" in src and "recompScene" not in src:
+        log("warning: scene lifecycle: unrecognised window creation in UnityAppController.mm (left as is)")
+    if SCENE_MARKER not in src:
+        for needed in ("applicationWillResignActive", "applicationDidBecomeActive", "GetAppController"):
+            if needed not in src and needed != "GetAppController":
+                sys.exit(f"scene lifecycle: UnityAppController.mm has no {needed}; update adopt_scene_lifecycle")
+        with open(ctrl, "a") as f:
+            f.write("\n\n" + SCENE_DELEGATE)
+    log("scene lifecycle: added UIScene manifest and RecompSceneDelegate (required by the iOS 27 SDK)")
+    for rel in BOUNDS_FILES:
+        path = os.path.join(xcode, rel)
+        if not os.path.isfile(path):
+            continue
+        with open(path) as f:
+            src = f.read()
+        if BOUNDS_DECL in src:
+            continue
+        n = src.count("[UIScreen mainScreen].bounds") + src.count("[[UIScreen mainScreen] bounds]")
+        if not n:
+            continue
+        src = src.replace("[UIScreen mainScreen].bounds", "RecompScreenBounds()").replace("[[UIScreen mainScreen] bounds]", "RecompScreenBounds()")
+        first = src.find("#include") if src.find("#include") >= 0 else src.find("#import")
+        src = BOUNDS_DECL + src if first < 0 else src[:first] + BOUNDS_DECL + src[first:]
+        with open(path, "w") as f:
+            f.write(src)
+        log(f"scene lifecycle: {rel}: {n} use(s) of the main screen's size now follow the scene")
+
+
 
 
 def game_icon(game):
