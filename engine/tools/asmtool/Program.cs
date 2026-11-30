@@ -48,6 +48,7 @@ return args.Length > 0 && args[0] == "scan" ? Scan(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "internalize" ? Internalize(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "guard" ? Guard(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "returns" ? Returns(args.Skip(1).ToArray())
+     : args.Length > 0 && args[0] == "nocall" ? NoCall(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "check" ? Check(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "harmony" ? HarmonyWeaver.Run(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "responders" ? ResponderWeaver.Run(args.Skip(1).ToArray())
@@ -272,6 +273,64 @@ static int Returns(string[] args)
             body.Instructions.Add(Instruction.Create(OpCodes.Ret));
             Console.WriteLine($"{method.FullName} now returns {value}");
         }
+    }
+    if (failed > 0) return 1;
+    module.Write(input);
+    return 0;
+}
+
+// nocall --method <T::M> --call <DeclaringType::Name> <dll>: in T::M, every call to a static void
+// method named Name of DeclaringType (any overload) is replaced by pops of its arguments, so the
+// call does nothing and the stack stays balanced. E.g. a game's own Screen.SetResolution on iOS.
+static int NoCall(string[] args)
+{
+    var targets = new List<(string Method, string Call)>();
+    var search = new List<string>();
+    string input = null;
+    for (int i = 0; i < args.Length; i++)
+    {
+        if (args[i] == "--method") targets.Add((args[++i], null));
+        else if (args[i] == "--call" && targets.Count > 0) targets[^1] = (targets[^1].Method, args[++i]);
+        else if (args[i] == "--search") search.Add(args[++i]);
+        else input = args[i];
+    }
+    if (input == null || targets.Count == 0 || targets.Any(t => t.Call == null)) return Usage();
+    var resolver = new DefaultAssemblyResolver();
+    resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(input)));
+    search.ForEach(resolver.AddSearchDirectory);
+    var bytes = File.ReadAllBytes(input);
+    using var module = ModuleDefinition.ReadModule(new MemoryStream(bytes), new ReaderParameters { AssemblyResolver = resolver });
+    int failed = 0;
+    foreach (var (target, call) in targets)
+    {
+        var parts = target.Split("::");
+        var cparts = call.Split("::");
+        var type = AllTypes(module).FirstOrDefault(t => t.FullName == parts[0]);
+        var methods = type?.Methods.Where(m => m.Name == parts[1] && m.HasBody).ToList() ?? new();
+        if (methods.Count == 0) { Console.Error.WriteLine($"nocall: {target} not found"); failed++; continue; }
+        int removed = 0;
+        foreach (var method in methods)
+        {
+            var il = method.Body.GetILProcessor();
+            foreach (var ins in method.Body.Instructions.ToList())
+            {
+                if (ins.OpCode != OpCodes.Call || ins.Operand is not MethodReference mr) continue;
+                if (mr.Name != cparts[1] || mr.DeclaringType.FullName != cparts[0]) continue;
+                if (mr.HasThis || mr.ReturnType.MetadataType != MetadataType.Void)
+                { Console.Error.WriteLine($"nocall: {mr.FullName} is not static void"); failed++; continue; }
+                int n = mr.Parameters.Count;
+                if (n == 0) { ins.OpCode = OpCodes.Nop; ins.Operand = null; }
+                else
+                {
+                    ins.OpCode = OpCodes.Pop; ins.Operand = null;   // keep the instruction: branches may target it
+                    var after = ins;
+                    for (int k = 1; k < n; k++) { var pop = il.Create(OpCodes.Pop); il.InsertAfter(after, pop); after = pop; }
+                }
+                removed++;
+            }
+        }
+        if (removed == 0) { Console.Error.WriteLine($"nocall: no call to {call} in {target}"); failed++; continue; }
+        Console.WriteLine($"{target}: {removed} call(s) to {call} removed");
     }
     if (failed > 0) return 1;
     module.Write(input);

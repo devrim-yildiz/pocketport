@@ -29,17 +29,21 @@
     "memory": true
   },
   "profile": {
-    "touch_keys": [
-      {
-        "label": "Kaycee",
-        "keys": [
-          "leftShift",
-          "k",
-          "m"
-        ]
+    "iphone": {
+      "target_frame_rate": 60
+    },
+    "nocall": {
+      "Assembly-CSharp.dll": {
+        "ForceMinResolutionOnStart::Start": "UnityEngine.Screen::SetResolution",
+        "GBC.OptionsUI::ApplyVideoOptions": "UnityEngine.Screen::SetResolution"
       }
-    ],
-    "touch_keys_corner": "left"
+    },
+    "guard": {
+      "Assembly-CSharp.dll": [
+        "GracesGames.SimpleFileBrowser.Scripts.FileBrowser::BuildDirectories",
+        "GracesGames.SimpleFileBrowser.Scripts.FileBrowser::BuildFiles"
+      ]
+    }
   },
-  "notes": "Untested. Kaycee's Mod is built into the game: it unlocks after one completion, or with Shift+K+M on the start screen (the on-screen Kaycee button). The game's real file browser (GracesGames.SimpleFileBrowser, file-deletion scene) needs sandbox guards."
+  "notes": "Runs on iPhone (iOS 27). Odin Serializer needs IL2CPP full generic sharing; the game's own Screen.SetResolution calls are removed; the file browser's listing is guarded."
 }
