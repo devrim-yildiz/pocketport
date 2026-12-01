@@ -1119,6 +1119,26 @@ def game_icon(game):
     return path if os.path.exists(path) else None
 
 
+def game_color_space(game):
+    """'gamma' or 'linear': the game's PlayerSettings.m_ActiveColorSpace (globalgamemanagers), so the shell's
+    built-in shaders match the game's. A profile's "color_space" overrides; unreadable data -> linear."""
+    forced = (game_profile(game) or {}).get("color_space")
+    if forced in ("gamma", "linear"):
+        log(f"colour space: {forced} (profile)")
+        return forced
+    from recomp import pyenv
+    script = ("import sys,UnityPy\n"
+              "env=UnityPy.load(sys.argv[1])\n"
+              "print(next((o.read_typetree().get('m_ActiveColorSpace') for o in env.objects if o.type.name=='PlayerSettings'),''))")
+    try:
+        out = subprocess.run([pyenv.python(), "-I", "-c", script, os.path.join(game.data, "globalgamemanagers")],
+                             capture_output=True, text=True, timeout=300).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        out = ""
+        log(f"warning: colour space not readable ({e}); using linear")
+    space = "gamma" if out == "0" else "linear"
+    log(f"colour space: {space} (the game's own setting{'' if out in ('0', '1') else ', not found: default'})")
+    return space
 
 
 def merge_boot_config(shell_cfg, game_cfg, out):

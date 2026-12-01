@@ -84,7 +84,11 @@ namespace Recomp
 
             PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.iOS, false);
             PlayerSettings.SetGraphicsAPIs(BuildTarget.iOS, new[] { UnityEngine.Rendering.GraphicsDeviceType.Metal });
-            PlayerSettings.colorSpace = ColorSpace.Linear;
+            // The game's own colour space: its shaders, materials and lighting were authored for it, and
+            // the engine's built-in shaders and resources come from this shell. A mismatch (a Gamma game
+            // in a Linear shell) renders the whole game far too dark.
+            PlayerSettings.colorSpace = Arg("-recompColorSpace", "linear") == "gamma" ? ColorSpace.Gamma : ColorSpace.Linear;
+            Debug.Log("[recomp] colour space: " + PlayerSettings.colorSpace);
 
             PlayerSettings.iOS.targetDevice = iOSTargetDevice.iPhoneAndiPad;
             PlayerSettings.iOS.targetOSVersionString = "17.0";
