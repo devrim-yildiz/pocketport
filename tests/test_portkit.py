@@ -145,7 +145,10 @@ class Modules(unittest.TestCase):
         p = modules.load()[0].engine_profile()
         self.assertEqual(p["steam_app_id"], 1092790)
         self.assertTrue(p["memory_entitlements"])
-        self.assertEqual(p["touch_keys"][0]["keys"], ["leftShift", "k", "m"])
+        self.assertNotIn("touch_keys", p)   # Shift+K+M is a camera debug key, not Kaycee's Mod
+        self.assertEqual(p["touch_look"], {"up": "w", "down": "s"})
+        self.assertIn("Assembly-CSharp.dll", p["redirect_input"])
+        self.assertTrue(all(s.startswith("GBC_") for s in p["touch_stick_scenes"]))
         self.assertEqual(p["when_assembly"], "Ibuprogames.OilPaintAsset.dll")
 
 

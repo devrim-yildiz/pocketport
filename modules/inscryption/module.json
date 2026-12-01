@@ -29,20 +29,10 @@
     "memory": true
   },
   "profile": {
-    "touch_keys": [
-      {
-        "label": "Kaycee",
-        "keys": [
-          "leftShift",
-          "k",
-          "m"
-        ]
-      }
-    ],
-    "touch_keys_corner": "left",
     "iphone": {
       "target_frame_rate": 60,
-      "perf_hud": true
+      "perf_hud": true,
+      "render_scale": 1.0
     },
     "nocall": {
       "Assembly-CSharp.dll": {
@@ -61,7 +51,22 @@
       "Rewired_Core.dll"
     ],
     "legacy_touch_controls": true,
-    "touch_dpad": true
+    "touch_esc_gesture": true,
+    "touch_look": {
+      "up": "w",
+      "down": "s"
+    },
+    "touch_stick_scenes": [
+      "GBC_WorldMap",
+      "GBC_Starting_Island",
+      "GBC_Broken_Bridge",
+      "GBC_Docks",
+      "GBC_Mycologist_Hut",
+      "GBC_Temple_Undead",
+      "GBC_Temple_Nature",
+      "GBC_Temple_Tech",
+      "GBC_Temple_Wizard"
+    ]
   },
   "notes": "Runs on iPhone (iOS 27). Odin Serializer needs IL2CPP full generic sharing; the game's own Screen.SetResolution calls are removed; the file browser's listing is guarded."
 }

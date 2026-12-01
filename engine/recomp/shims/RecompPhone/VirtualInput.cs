@@ -1,9 +1,9 @@
-// Keys and axes from on-screen controls, for games that read Unity's legacy Input (and Rewired, which
-// reads the keyboard through it). asmtool "redirect" points the game's calls to UnityEngine.Input
-// (GetKey, GetKeyDown, GetAxis, ...) here, when the profile lists the DLL under "redirect_input"; each
-// answer is the real input OR the touch controls' (TouchControls.cs). Mouse buttons are held back while
-// the first finger is on a control, so pressing Esc does not also click the game under it.
-// Method names and signatures must match UnityEngine.Input exactly: that is how asmtool pairs them.
+// Keys, axes and mouse button 0 for games on Unity's legacy Input (and Rewired, which reads the keyboard and
+// mouse through it). asmtool "redirect" points the game's calls to UnityEngine.Input here when the profile
+// lists the DLL under "redirect_input": keys are the real keyboard OR the touch controls (TouchControls.cs);
+// mouse button 0 comes from the touch controls' finger (click delayed until the cursor has moved there), or
+// from a real mouse when no finger is down. Names and signatures match UnityEngine.Input exactly: that is
+// how asmtool pairs them.
 using UnityEngine;
 
 namespace Recomp
@@ -20,8 +20,25 @@ namespace Recomp
         public static bool anyKey { get { TouchControls.Poll(); return Input.anyKey || TouchControls.AnyHeld; } }
         public static bool anyKeyDown { get { TouchControls.Poll(); return Input.anyKeyDown || TouchControls.AnyDown; } }
 
-        public static bool GetMouseButton(int button) { TouchControls.Poll(); return Input.GetMouseButton(button) && !TouchControls.OnControls; }
-        public static bool GetMouseButtonDown(int button) { TouchControls.Poll(); return Input.GetMouseButtonDown(button) && !TouchControls.OnControls; }
-        public static bool GetMouseButtonUp(int button) { TouchControls.Poll(); return Input.GetMouseButtonUp(button) && !TouchControls.OnControls; }
+        public static bool GetMouseButton(int button)
+        {
+            TouchControls.Poll();
+            if (button != 0 || !TouchControls.Active) return Input.GetMouseButton(button);
+            return TouchControls.MouseHeld || (TouchControls.UseRealMouse && Input.GetMouseButton(0));
+        }
+
+        public static bool GetMouseButtonDown(int button)
+        {
+            TouchControls.Poll();
+            if (button != 0 || !TouchControls.Active) return Input.GetMouseButtonDown(button);
+            return TouchControls.MouseDown || (TouchControls.UseRealMouse && Input.GetMouseButtonDown(0));
+        }
+
+        public static bool GetMouseButtonUp(int button)
+        {
+            TouchControls.Poll();
+            if (button != 0 || !TouchControls.Active) return Input.GetMouseButtonUp(button);
+            return TouchControls.MouseUp || (TouchControls.UseRealMouse && Input.GetMouseButtonUp(0));
+        }
     }
 }
