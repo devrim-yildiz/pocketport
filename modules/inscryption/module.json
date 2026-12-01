@@ -29,6 +29,17 @@
     "memory": true
   },
   "profile": {
+    "touch_keys": [
+      {
+        "label": "Kaycee",
+        "keys": [
+          "leftShift",
+          "k",
+          "m"
+        ]
+      }
+    ],
+    "touch_keys_corner": "left",
     "iphone": {
       "target_frame_rate": 60,
       "perf_hud": true
@@ -44,7 +55,13 @@
         "GracesGames.SimpleFileBrowser.Scripts.FileBrowser::BuildDirectories",
         "GracesGames.SimpleFileBrowser.Scripts.FileBrowser::BuildFiles"
       ]
-    }
+    },
+    "redirect_input": [
+      "Assembly-CSharp.dll",
+      "Rewired_Core.dll"
+    ],
+    "legacy_touch_controls": true,
+    "touch_dpad": true
   },
   "notes": "Runs on iPhone (iOS 27). Odin Serializer needs IL2CPP full generic sharing; the game's own Screen.SetResolution calls are removed; the file browser's listing is guarded."
 }

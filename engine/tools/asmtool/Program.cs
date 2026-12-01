@@ -49,6 +49,7 @@ return args.Length > 0 && args[0] == "scan" ? Scan(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "guard" ? Guard(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "returns" ? Returns(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "nocall" ? NoCall(args.Skip(1).ToArray())
+     : args.Length > 0 && args[0] == "redirect" ? Redirect(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "check" ? Check(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "harmony" ? HarmonyWeaver.Run(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "responders" ? ResponderWeaver.Run(args.Skip(1).ToArray())
@@ -334,6 +335,65 @@ static int NoCall(string[] args)
     }
     if (failed > 0) return 1;
     module.Write(input);
+    return 0;
+}
+
+// redirect --type <T> --to <shim.dll> --to-type <S> <dll>: every call in <dll> to a static method of
+// T (e.g. UnityEngine.Input::GetKey(KeyCode)) for which S in shim.dll has a public static method of the
+// same name, parameter types and return type, calls S's method instead. Calls without a counterpart stay.
+static int Redirect(string[] args)
+{
+    string fromType = null, toDll = null, toType = null, input = null;
+    var search = new List<string>();
+    var only = new List<string>();   // --in T::M (repeatable): only calls inside these methods
+    for (int i = 0; i < args.Length; i++)
+    {
+        if (args[i] == "--type") fromType = args[++i];
+        else if (args[i] == "--to") toDll = args[++i];
+        else if (args[i] == "--to-type") toType = args[++i];
+        else if (args[i] == "--in") only.Add(args[++i]);
+        else if (args[i] == "--search") search.Add(args[++i]);
+        else input = args[i];
+    }
+    if (fromType == null || toDll == null || toType == null || input == null) return Usage();
+    var resolver = new DefaultAssemblyResolver();
+    resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(input)));
+    resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(toDll)));
+    search.ForEach(resolver.AddSearchDirectory);
+    using var shim = ModuleDefinition.ReadModule(new MemoryStream(File.ReadAllBytes(toDll)), new ReaderParameters { AssemblyResolver = resolver });
+    var target = shim.Types.FirstOrDefault(t => t.FullName == toType);
+    if (target == null) { Console.Error.WriteLine($"redirect: {toType} not in {toDll}"); return 1; }
+    static string Key(MethodReference m) =>
+        m.Name + "(" + string.Join(",", m.Parameters.Select(p => p.ParameterType.FullName)) + ")" + m.ReturnType.FullName;
+    var counterparts = target.Methods.Where(m => m.IsStatic && m.IsPublic).GroupBy(Key).ToDictionary(g => g.Key, g => g.First());
+
+    var bytes = File.ReadAllBytes(input);
+    using var module = ModuleDefinition.ReadModule(new MemoryStream(bytes), new ReaderParameters { AssemblyResolver = resolver });
+    var imported = new Dictionary<string, MethodReference>();
+    var counts = new Dictionary<string, int>();
+    var seen = new HashSet<string>();
+    foreach (var type in AllTypes(module))
+        foreach (var method in type.Methods.Where(m => m.HasBody && (only.Count == 0 || only.Contains(type.FullName + "::" + m.Name))))
+        {
+            seen.Add(type.FullName + "::" + method.Name);
+            foreach (var ins in method.Body.Instructions)
+            {
+                if ((ins.OpCode != OpCodes.Call && ins.OpCode != OpCodes.Callvirt) || ins.Operand is not MethodReference mr) continue;
+                if (mr.HasThis || mr.DeclaringType.FullName != fromType) continue;
+                var key = Key(mr);
+                if (!counterparts.TryGetValue(key, out var to)) continue;
+                if (!imported.TryGetValue(key, out var reference)) imported[key] = reference = module.ImportReference(to);
+                ins.OpCode = OpCodes.Call;
+                ins.Operand = reference;
+                counts[key] = counts.TryGetValue(key, out var c) ? c + 1 : 1;
+            }
+        }
+    var missing = only.Where(m => !seen.Contains(m)).ToList();
+    if (missing.Count > 0) { Console.Error.WriteLine("redirect: not found: " + string.Join(", ", missing)); return 1; }
+    if (counts.Count == 0 && only.Count > 0) { Console.Error.WriteLine($"redirect: no call to {fromType} with a counterpart in " + string.Join(", ", only)); return 1; }
+    if (counts.Count == 0) { Console.WriteLine($"redirect: no calls to {fromType} with a counterpart in {Path.GetFileName(input)}"); return 0; }
+    module.Write(input);
+    Console.WriteLine($"{Path.GetFileName(input)}: " + string.Join(", ", counts.Select(kv => $"{kv.Key.Split('(')[0]} x{kv.Value}")) + $" -> {toType}");
     return 0;
 }
 

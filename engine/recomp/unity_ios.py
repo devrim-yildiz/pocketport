@@ -350,7 +350,7 @@ def prepare(game, work, unity, ios):
         run(cmd + [os.path.join(game.managed, u) for u in users])
         with open(os.path.join(native, "recomp_native_stubs.c.meta"), "w") as f:
             f.write(native_meta("recomp_native_stubs.c"))
-    applied = apply_profiles(game, game_dlls, plugins)
+    # Shims first: a profile's "redirect_input" points game calls at Recomp.Phone.
     shims = build_shims(game, os.path.join(work, "shims"))
     applied = apply_profiles(game, game_dlls, plugins, shims)
     for dll in shims:
