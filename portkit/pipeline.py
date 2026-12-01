@@ -135,7 +135,7 @@ def _package(work, module, version, log, unsigned=False):
         try:
             os.makedirs(os.path.join(tmp, "Payload"))
             os.symlink(app, os.path.join(tmp, "Payload", os.path.basename(app)))
-            subprocess.run([zipper, "-r", "-q", "-9", ipa, "Payload"], cwd=tmp, check=True)
+            subprocess.run([zipper, "-r", "-q", "-1", ipa, "Payload"], cwd=tmp, check=True)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     else:
