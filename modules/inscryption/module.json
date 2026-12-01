@@ -72,6 +72,16 @@
         "key": "recomp_unlock_kaycee",
         "title": "Unlock Kaycee's Mod",
         "default": false
+      },
+      {
+        "key": "recomp_shadows",
+        "title": "Shadows (can darken the table)",
+        "default": false
+      },
+      {
+        "key": "recomp_cursor_trail",
+        "title": "Cursor trail",
+        "default": false
       }
     ],
     "pref_gates": {
@@ -81,6 +91,11 @@
           "when": "DiskCardGame.MenuCard::get_IsAscensionCard",
           "pref": "recomp_unlock_kaycee",
           "return": false
+        },
+        {
+          "method": "DiskCardGame.CursorTrailEffect::SpawnClone",
+          "pref": "recomp_cursor_trail",
+          "when_off": true
         }
       ]
     },
@@ -97,7 +112,10 @@
           "SaveManager::get_SaveFolderPath"
         ]
       }
-    ]
+    ],
+    "graphics": {
+      "shadows_setting": "recomp_shadows"
+    }
   },
-  "notes": "Runs on iPhone (iOS 27). Odin Serializer needs IL2CPP full generic sharing; the game's own Screen.SetResolution calls are removed; the file browser's listing is guarded."
+  "notes": "Runs on iPhone and iPad (iOS 27, any screen size). Colour space follows the game (Gamma). IL2CPP full generic sharing for Odin Serializer. The game's own Screen.SetResolution calls are removed (a PC save says 1920x1080). Touch: 1 finger = mouse (click after the cursor has moved there, so hover-based picking works), 3-finger tap = Esc (4-finger tap: FPS display), 2-finger swipe up/down = W/S (look), a joystick only in Act 2's overworld scenes. Kaycee's Mod is the main menu's card, unlocked by the story, or at once with iOS Settings > Inscryption > Unlock Kaycee's Mod. Saves: the game writes beside itself (dataPath/..), read-only on iOS; SaveManager's folder is redirected to Documents, which Steam Cloud's gameinstall rule syncs. Settings app: shadows off by default (Mac-built shaders sample shadows the desktop way; on iOS the table's lit objects came out nearly black); cursor trail off by default."
 }

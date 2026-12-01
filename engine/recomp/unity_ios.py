@@ -42,7 +42,9 @@ NATIVE_SKIP = set()
 SHIM_SPECS = [
     {"project": "RecompPhone", "assembly": "Recomp.Phone", "requires": None,
      "init": [{"nameSpace": "Recomp", "className": "PhoneSettings", "methodName": "Install", "loadTypes": 1},
-              {"nameSpace": "Recomp", "className": "BuiltinMods", "methodName": "Install", "loadTypes": 1}]},
+              {"nameSpace": "Recomp", "className": "BuiltinMods", "methodName": "Install", "loadTypes": 1},
+              {"nameSpace": "Recomp", "className": "TouchControls", "methodName": "Install", "loadTypes": 1},
+              {"nameSpace": "Recomp", "className": "GraphicsFixes", "methodName": "Install", "loadTypes": 1}]},
     {"project": "RecompTouchMouse", "assembly": "Recomp.TouchMouse", "requires": "Unity.InputSystem.dll",
      "init": [{"nameSpace": "Recomp", "className": "TouchMouse", "methodName": "Install", "loadTypes": 1}]},
 ]
@@ -583,6 +585,13 @@ def write_shim_config(game, data):
         json.dump({"touchGamepad": bool(profile.get("touch_gamepad")),
                    "touchUi": bool(profile.get("touch_ui")),
                    "touchKeys": profile.get("touch_keys", []),
+                   "legacyTouchControls": bool(profile.get("legacy_touch_controls")),
+                   "touchEscGesture": profile.get("touch_esc_gesture", True),
+                   "touchEscFingers": int(profile.get("touch_esc_fingers", 3)),
+                   "touchLookUp": (profile.get("touch_look") or {}).get("up", ""),
+                   "touchLookDown": (profile.get("touch_look") or {}).get("down", ""),
+                   "touchStickScenes": profile.get("touch_stick_scenes", []),
+                   "shadowsSetting": (profile.get("graphics") or {}).get("shadows_setting", ""),
                    "touchKeysCorner": profile.get("touch_keys_corner", "left"),
                    "phone": phone,
                    "builtinModPrefs": builtin}, f)
