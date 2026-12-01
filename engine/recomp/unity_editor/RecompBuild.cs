@@ -53,7 +53,11 @@ namespace Recomp
             var ios = NamedBuildTarget.iOS;
 
             PlayerSettings.productName = Arg("-recompProduct");
-            PlayerSettings.bundleVersion = Arg("-recompVersion", "1.0");
+            // iOS accepts only digits and dots, starting and ending with a digit ("1.09.01m" -> "1.09.01").
+            var ver = Regex.Replace(Arg("-recompVersion", "1.0"), "[^0-9.]", "").Trim('.');
+            if (ver.Length == 0 || ver.Length > 18) ver = "1.0";
+            PlayerSettings.bundleVersion = ver;
+            PlayerSettings.iOS.buildNumber = "1";
             PlayerSettings.SetApplicationIdentifier(ios, Arg("-recompBundleId"));
             PlayerSettings.iOS.appleDeveloperTeamID = Arg("-recompTeam");
             PlayerSettings.iOS.appleEnableAutomaticSigning = true;
@@ -191,6 +195,20 @@ namespace Recomp
             File.WriteAllText(Path.Combine(xcodeDir, entitlements), Entitlements);
             proj.AddFile(entitlements, entitlements);
             proj.SetBuildProperty(target, "CODE_SIGN_ENTITLEMENTS", entitlements);
+
+            // The profile's switches for the iOS Settings app (PortKit writes the bundle).
+            var settings = Arg("-recompSettingsBundle", "");
+            if (settings.Length > 0 && Directory.Exists(settings))
+            {
+                var dest = Path.Combine(xcodeDir, "Settings.bundle");
+                if (Directory.Exists(dest)) Directory.Delete(dest, true);
+                Directory.CreateDirectory(dest);
+                foreach (var file in Directory.GetFiles(settings))
+                    File.Copy(file, Path.Combine(dest, Path.GetFileName(file)));
+                var guid = proj.AddFolderReference(dest, "Settings.bundle");
+                proj.AddFileToBuild(target, guid);
+                Debug.Log("[recomp] Settings.bundle added");
+            }
             proj.WriteToFile(projPath);
         }
     }

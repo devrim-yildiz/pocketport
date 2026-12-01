@@ -50,6 +50,7 @@ return args.Length > 0 && args[0] == "scan" ? Scan(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "returns" ? Returns(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "nocall" ? NoCall(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "redirect" ? Redirect(args.Skip(1).ToArray())
+     : args.Length > 0 && args[0] == "gate" ? Gate(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "check" ? Check(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "harmony" ? HarmonyWeaver.Run(args.Skip(1).ToArray())
      : args.Length > 0 && args[0] == "responders" ? ResponderWeaver.Run(args.Skip(1).ToArray())
@@ -394,6 +395,72 @@ static int Redirect(string[] args)
     if (counts.Count == 0) { Console.WriteLine($"redirect: no calls to {fromType} with a counterpart in {Path.GetFileName(input)}"); return 0; }
     module.Write(input);
     Console.WriteLine($"{Path.GetFileName(input)}: " + string.Join(", ", counts.Select(kv => $"{kv.Key.Split('(')[0]} x{kv.Value}")) + $" -> {toType}");
+    return 0;
+}
+
+// gate --method <T::M> [--when <T::Getter>] --pref <key> --return <true|false> --to <shim.dll> <dll>:
+// at the start of T::M (returning bool): if (this.Getter() && Recomp.Switches.On(key)) return value;
+// otherwise the original body runs. For a setting the player switches in the iOS Settings app.
+static int Gate(string[] args)
+{
+    string target = null, when = null, pref = null, value = null, toDll = null, input = null;
+    bool whenOff = false;   // act when the setting is OFF (a feature the player switches on)
+    var search = new List<string>();
+    for (int i = 0; i < args.Length; i++)
+    {
+        if (args[i] == "--method") target = args[++i];
+        else if (args[i] == "--when") when = args[++i];
+        else if (args[i] == "--pref") pref = args[++i];
+        else if (args[i] == "--return") value = args[++i];
+        else if (args[i] == "--when-off") whenOff = true;
+        else if (args[i] == "--to") toDll = args[++i];
+        else if (args[i] == "--search") search.Add(args[++i]);
+        else input = args[i];
+    }
+    bool result = false;
+    if (target == null || pref == null || toDll == null || input == null || (value != null && !bool.TryParse(value, out result))) return Usage();
+    var resolver = new DefaultAssemblyResolver();
+    resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(input)));
+    resolver.AddSearchDirectory(Path.GetDirectoryName(Path.GetFullPath(toDll)));
+    search.ForEach(resolver.AddSearchDirectory);
+    using var shim = ModuleDefinition.ReadModule(new MemoryStream(File.ReadAllBytes(toDll)), new ReaderParameters { AssemblyResolver = resolver });
+    var on = shim.Types.FirstOrDefault(t => t.FullName == "Recomp.Switches")?.Methods.FirstOrDefault(m => m.Name == "On");
+    if (on == null) { Console.Error.WriteLine("gate: Recomp.Switches.On not in " + toDll); return 1; }
+    var bytes = File.ReadAllBytes(input);
+    using var module = ModuleDefinition.ReadModule(new MemoryStream(bytes), new ReaderParameters { AssemblyResolver = resolver });
+    var parts = target.Split("::");
+    var type = AllTypes(module).FirstOrDefault(t => t.FullName == parts[0]);
+    var method = type?.Methods.FirstOrDefault(m => m.Name == parts[1] && m.HasBody);
+    bool isVoid = method?.ReturnType.MetadataType == MetadataType.Void;
+    if (method == null || (!isVoid && method.ReturnType.MetadataType != MetadataType.Boolean) || (!isVoid && value == null))
+    { Console.Error.WriteLine($"gate: {target} not found, or not void/bool (bool needs --return)"); return 1; }
+    MethodDefinition getter = null;
+    if (when != null)
+    {
+        var wp = when.Split("::");
+        getter = AllTypes(module).FirstOrDefault(t => t.FullName == wp[0])?.Methods.FirstOrDefault(m => m.Name == wp[1] && !m.HasParameters);
+        if (getter == null || getter.IsStatic || method.IsStatic || getter.ReturnType.MetadataType != MetadataType.Boolean)
+        { Console.Error.WriteLine($"gate: {when} must be an instance bool getter of {parts[0]}"); return 1; }
+    }
+    method.Body.SimplifyMacros();   // long branches while inserting; OptimizeMacros shortens them again
+    var il = method.Body.GetILProcessor();
+    var first = method.Body.Instructions[0];
+    var seq = new List<Instruction>();
+    if (getter != null)
+    {
+        seq.Add(il.Create(OpCodes.Ldarg_0));
+        seq.Add(il.Create(OpCodes.Call, module.ImportReference(getter)));
+        seq.Add(il.Create(OpCodes.Brfalse, first));
+    }
+    seq.Add(il.Create(OpCodes.Ldstr, pref));
+    seq.Add(il.Create(OpCodes.Call, module.ImportReference(on)));
+    seq.Add(il.Create(whenOff ? OpCodes.Brtrue : OpCodes.Brfalse, first));
+    if (!isVoid) seq.Add(il.Create(result ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0));
+    seq.Add(il.Create(OpCodes.Ret));
+    foreach (var ins in seq) il.InsertBefore(first, ins);
+    method.Body.OptimizeMacros();
+    module.Write(input);
+    Console.WriteLine($"{target}: {(isVoid ? "skipped" : "returns " + value)} when {(when != null ? when + " and " : "")}setting '{pref}' is {(whenOff ? "off" : "on")}");
     return 0;
 }
 

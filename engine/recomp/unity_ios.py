@@ -634,7 +634,51 @@ def apply_profiles(game, game_dlls, plugins, shims=()):
             for m, value in methods.items():
                 cmd += ["--method", m, "--value", str(value).lower() if isinstance(value, bool) else str(value)]
             run(cmd + [os.path.join(plugins, dll)])
-        log(f"profile {profile['name']}: {profile['why']}")
+        phone_dll = next((d for d in shims if os.path.basename(d) == "Recomp.Phone.dll"), None)
+        for dll in profile.get("redirect_input", []):
+            # Legacy UnityEngine.Input calls -> Recomp.VirtualInput (on-screen keys); a DLL that cannot be
+            # rewritten keeps its own input rather than stopping the port.
+            if not phone_dll or not os.path.exists(os.path.join(plugins, dll)):
+                log(f"warning: redirect_input: {dll} or Recomp.Phone.dll missing; skipped")
+                continue
+            try:
+                run([ASMTOOL, "redirect", "--search", game.managed, "--type", "UnityEngine.Input",
+                     "--to", phone_dll, "--to-type", "Recomp.VirtualInput", os.path.join(plugins, dll)])
+            except subprocess.CalledProcessError:
+                log(f"warning: redirect_input: {dll} could not be rewritten; its keys come only from a real keyboard")
+        for rc in profile.get("redirect_calls", []):
+            # Calls to one engine type, inside the listed game methods only, go to a Recomp.Phone type
+            # (e.g. the save folder: UnityEngine.Application.dataPath -> Recomp.SavePaths).
+            if not phone_dll:
+                log("warning: redirect_calls need Recomp.Phone.dll; skipped")
+                break
+            cmd = [ASMTOOL, "redirect", "--search", game.managed, "--type", rc["type"], "--to", phone_dll,
+                   "--to-type", rc["to_type"]]
+            for m in rc.get("in", []):
+                cmd += ["--in", m]
+            run(cmd + [os.path.join(plugins, rc["dll"])])
+        for dll, gates in profile.get("pref_gates", {}).items():
+            # A setting from the iOS Settings app (the profile's "settings") decides a game method's answer.
+            for g in gates:
+                if not phone_dll:
+                    log("warning: pref_gates need Recomp.Phone.dll; skipped")
+                    break
+                cmd = [ASMTOOL, "gate", "--search", game.managed, "--method", g["method"], "--pref", g["pref"],
+                       "--to", phone_dll]
+                if g.get("return") is not None:
+                    cmd += ["--return", str(g["return"]).lower()]
+                if g.get("when"):
+                    cmd += ["--when", g["when"]]
+                if g.get("when_off"):
+                    cmd += ["--when-off"]
+                run(cmd + [os.path.join(plugins, dll)])
+        for dll, methods in profile.get("nocall", {}).items():
+            cmd = [ASMTOOL, "nocall", "--search", game.managed]
+            for m, calls in methods.items():
+                for c in ([calls] if isinstance(calls, str) else calls):
+                    cmd += ["--method", m, "--call", c]
+            run(cmd + [os.path.join(plugins, dll)])
+        log(f"profile {profile['name']}" + (f": {profile['why']}" if profile.get("why") else ""))
         applied.append(profile["name"])
     return applied
 
@@ -708,7 +752,11 @@ def player(game, work, unity, bundle_id, team):
            "-executeMethod", "Recomp.Build.Run", "-logFile", logfile,
            "-recompOut", out, "-recompBundleId", bundle_id, "-recompTeam", team,
            "-recompProduct", game.name, "-recompVersion", game.info.get("CFBundleShortVersionString", "1.0").split("-")[0],
-           "-recompPortrait", "1" if phone_settings(game_profile(game) or {})["portrait"] else "0"]
+           "-recompPortrait", "1" if phone_settings(game_profile(game) or {})["portrait"] else "0",
+           "-recompColorSpace", game_color_space(game)]
+    settings_bundle = write_settings_bundle(game, work)
+    if settings_bundle:
+        rest += ["-recompSettingsBundle", settings_bundle]
     log(f"Unity batchmode build (log: {logfile})")
     if os.path.exists(logfile):
         os.remove(logfile)
@@ -1117,6 +1165,26 @@ def game_icon(game):
     if not path.endswith(".icns"):
         path += ".icns"
     return path if os.path.exists(path) else None
+
+
+def write_settings_bundle(game, work):
+    """work/Settings.bundle from the profile's "settings" ([{"key", "title", "default"}]): switches in the iOS
+    Settings app under the game's name, read in the game through PlayerPrefs (Recomp.Switches). None: no bundle."""
+    items = (game_profile(game) or {}).get("settings") or []
+    path = os.path.join(work, "Settings.bundle")
+    shutil.rmtree(path, ignore_errors=True)
+    if not items:
+        return None
+    os.makedirs(path)
+    specs = [{"Type": "PSGroupSpecifier", "Title": game.name,
+              "FooterText": "Takes effect the next time the game starts."}]
+    for it in items:
+        specs.append({"Type": "PSToggleSwitchSpecifier", "Title": it["title"], "Key": it["key"],
+                      "DefaultValue": bool(it.get("default", False))})
+    with open(os.path.join(path, "Root.plist"), "wb") as f:
+        plistlib.dump({"StringsTable": "Root", "PreferenceSpecifiers": specs}, f)
+    log(f"Settings app: {', '.join(it['title'] for it in items)}")
+    return path
 
 
 def game_color_space(game):
