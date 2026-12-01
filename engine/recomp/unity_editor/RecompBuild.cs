@@ -64,6 +64,19 @@ namespace Recomp
             PlayerSettings.SetIl2CppCompilerConfiguration(ios, Il2CppCompilerConfiguration.Release);
 #if UNITY_2022_2_OR_NEWER
             PlayerSettings.SetIl2CppCodeGeneration(ios, Il2CppCodeGeneration.OptimizeSize);
+#else
+            // Unity 2021.2-2022.1: the same switch lives on EditorUserBuildSettings. "Faster (smaller)
+            // builds" turns on IL2CPP's full generic sharing, so generic types the game first creates at
+            // run time (Odin Serializer's MakeGenericType formatters, e.g. for Vector2) still have code.
+            // Set by reflection: the enum's namespace moved between versions.
+            var codeGen = typeof(EditorUserBuildSettings).GetProperty("il2CppCodeGeneration");
+            if (codeGen != null)
+            {
+                codeGen.SetValue(null, Enum.Parse(codeGen.PropertyType, "OptimizeSize"));
+                Debug.Log("[recomp] IL2CPP code generation: OptimizeSize (full generic sharing)");
+            }
+            else
+                Debug.LogWarning("[recomp] this Unity has no il2CppCodeGeneration setting; run-time generics may be missing");
 #endif
             // The game's scenes use engine classes the empty shell scene does not,
             // so every native engine module must stay in the player.
