@@ -54,7 +54,7 @@ namespace Recomp
             var parts = new System.Collections.Generic.List<string>();
             foreach (var l in lights)
                 if (l.enabled && l.gameObject.activeInHierarchy && parts.Count < 12)
-                    parts.Add($"{l.name}:{l.type}/{l.lightmapBakeType}/shadows {l.shadows}/i {l.intensity:0.##}/r {l.range:0.#}/{l.renderMode}");
+                    parts.Add($"{l.name}:{l.type}/{l.bakingOutput.lightmapBakeType}/shadows {l.shadows}/i {l.intensity:0.##}/r {l.range:0.#}/{l.renderMode}");
             var cam = Camera.main;
             Debug.Log($"[recomp] graphics: scene {name}: quality {QualitySettings.GetQualityLevel()} shadows {QualitySettings.shadows} " +
                       $"res {QualitySettings.shadowResolution} proj {QualitySettings.shadowProjection} dist {QualitySettings.shadowDistance} " +
