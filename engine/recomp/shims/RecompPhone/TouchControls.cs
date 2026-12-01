@@ -61,10 +61,10 @@ namespace Recomp
             if (cfg.touchDpad)
             {
                 _buttons.Add(new Button { label = "Pad", toggle = true });
-                _buttons.Add(new Button { label = "▲", dpad = true, keys = new[] { KeyCode.W, KeyCode.UpArrow }, axis = Vector2.up });
-                _buttons.Add(new Button { label = "▼", dpad = true, keys = new[] { KeyCode.S, KeyCode.DownArrow }, axis = Vector2.down });
-                _buttons.Add(new Button { label = "◀", dpad = true, keys = new[] { KeyCode.A, KeyCode.LeftArrow }, axis = Vector2.left });
-                _buttons.Add(new Button { label = "▶", dpad = true, keys = new[] { KeyCode.D, KeyCode.RightArrow }, axis = Vector2.right });
+                _buttons.Add(new Button { label = "W", dpad = true, keys = new[] { KeyCode.W, KeyCode.UpArrow }, axis = Vector2.up });
+                _buttons.Add(new Button { label = "S", dpad = true, keys = new[] { KeyCode.S, KeyCode.DownArrow }, axis = Vector2.down });
+                _buttons.Add(new Button { label = "A", dpad = true, keys = new[] { KeyCode.A, KeyCode.LeftArrow }, axis = Vector2.left });
+                _buttons.Add(new Button { label = "D", dpad = true, keys = new[] { KeyCode.D, KeyCode.RightArrow }, axis = Vector2.right });
             }
             var go = new GameObject("Recomp.TouchControls");
             DontDestroyOnLoad(go);
