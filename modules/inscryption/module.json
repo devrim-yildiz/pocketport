@@ -30,7 +30,8 @@
   },
   "profile": {
     "iphone": {
-      "target_frame_rate": 60
+      "target_frame_rate": 60,
+      "perf_hud": true
     },
     "nocall": {
       "Assembly-CSharp.dll": {

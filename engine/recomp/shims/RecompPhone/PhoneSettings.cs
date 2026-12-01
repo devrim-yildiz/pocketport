@@ -47,6 +47,7 @@ namespace Recomp
             public Field[] staticFields;
             public bool portrait;              // the iPhone also plays upright
             public float portraitHorizontalFov; // degrees across upright; 0: the game's field of view
+            public bool perfHud;               // frame-rate HUD and perf log (PerfHud.cs)
         }
 
         [Serializable]
@@ -120,6 +121,11 @@ namespace Recomp
                 SceneManager.sceneLoaded += OnSceneLoaded;
                 applied.Add($"render scale {_scale.ToString(CultureInfo.InvariantCulture)} " +
                             $"({_long}x{_short} -> {_width}x{_height}, {Orientation()})");
+            }
+            if (phone.perfHud)
+            {
+                PerfHud.Install();
+                applied.Add("perf HUD");
             }
             if (phone.targetFrameRate > 0)
             {

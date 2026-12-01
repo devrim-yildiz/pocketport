@@ -561,7 +561,8 @@ def phone_settings(profile):
             "playerPrefs": prefs,
             "staticFields": fields,
             "portrait": bool(phone.get("portrait")),
-            "portraitHorizontalFov": float(phone.get("portrait_horizontal_fov") or 0)}
+            "portraitHorizontalFov": float(phone.get("portrait_horizontal_fov") or 0),
+            "perfHud": bool(phone.get("perf_hud"))}
 
 
 def write_shim_config(game, data):
