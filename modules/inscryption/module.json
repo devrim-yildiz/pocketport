@@ -83,7 +83,8 @@
           "return": false
         }
       ]
-    }
+    },
+    "touch_esc_fingers": 3
   },
   "notes": "Runs on iPhone (iOS 27). Odin Serializer needs IL2CPP full generic sharing; the game's own Screen.SetResolution calls are removed; the file browser's listing is guarded."
 }

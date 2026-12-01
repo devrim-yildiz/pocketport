@@ -1,6 +1,6 @@
 // Frame-rate HUD and performance log for ports (the profile's "iphone": {"perf_hud": true}).
 //
-// On screen (top left, 3-finger tap shows/hides it): fps, 1% low, average and p99 frame time over
+// On screen (top centre, 4-finger tap shows/hides it): fps, 1% low, average and p99 frame time over
 // the last ~600 frames. In the log (Library/Logs/recomp.log, devicectl --console), every 10 s:
 //   [recomp] perf: fps 58.9 avg | 1% low 41.3 | 0.1% low 30.2 | ms p50 16.7 p95 18.9 p99 24.0 max 40.1
 //                  | frames 589 | hitches>33ms 2 | mem 1234 MB | battery 87% | scene <name>
@@ -38,7 +38,7 @@ namespace Recomp
             DontDestroyOnLoad(go);
             go.hideFlags = HideFlags.HideAndDontSave;
             _hud = go.AddComponent<PerfHud>();
-            Debug.Log("[recomp] perf: HUD on (3-finger tap hides it); summary every 10 s");
+            Debug.Log("[recomp] perf: HUD on (4-finger tap hides it); summary every 10 s");
         }
 
         void Update()
@@ -65,14 +65,14 @@ namespace Recomp
                 Debug.Log("[recomp] perf: " + Line(_period.ToArray(), _period.Count));
                 _period.Clear();
             }
-            ToggleOnThreeFingers();
+            ToggleOnFourFingers();
         }
 
-        void ToggleOnThreeFingers()
+        void ToggleOnFourFingers()
         {
             int touches;
             try { touches = Input.touchCount; } catch (InvalidOperationException) { return; }  // Input System only
-            if (touches == 3 && _lastTouches < 3) _visible = !_visible;
+            if (touches == 4 && _lastTouches < 4) _visible = !_visible;
             _lastTouches = touches;
         }
 
@@ -90,10 +90,12 @@ namespace Recomp
                 _style = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleLeft };
                 _style.normal.textColor = Color.white;
             }
-            _style.fontSize = Mathf.Max(12, Screen.height / 45);
+            _style.fontSize = Mathf.Max(11, (int)(Mathf.Min(Screen.width, Screen.height) * 0.026f));
             var safe = Screen.safeArea;
             var size = _style.CalcSize(new GUIContent(_text));
-            GUI.Box(new Rect(safe.xMin + 8, Screen.height - safe.yMax + 8, size.x + 12, size.y + 4), _text, _style);
+            float w = size.x + 16, h = size.y + 4, top = Screen.height - safe.yMax;
+            // Top centre: clear of the rounded corners, the Dynamic Island (sideways) and the game's own corner UI.
+            GUI.Box(new Rect(safe.center.x - w * 0.5f, top + 6, w, h), _text, _style);
         }
 
         struct S { public float avgFps, low1, low01, avgMs, p50, p95, p99, max; public int hitches; }
