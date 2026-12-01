@@ -196,7 +196,7 @@ namespace Recomp
             proj.AddFile(entitlements, entitlements);
             proj.SetBuildProperty(target, "CODE_SIGN_ENTITLEMENTS", entitlements);
 
-            // The profile's switches for the iOS Settings app (PortKit writes the bundle).
+            // The profile's switches for the iOS Settings app (Pocketport writes the bundle).
             var settings = Arg("-recompSettingsBundle", "");
             if (settings.Length > 0 && Directory.Exists(settings))
             {

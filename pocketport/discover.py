@@ -110,7 +110,7 @@ def scan(extra_folders=(), steam_root=STEAM_ROOT, epic=EPIC_MANIFESTS, app_folde
 
 
 def inspect_all(candidates):
-    """[(Candidate, Bundle)] for the ones that are Unity games; everything else is not PortKit's concern yet."""
+    """[(Candidate, Bundle)] for the ones that are Unity games; everything else is not Pocketport's concern yet."""
     out = []
     for c in candidates:
         try:

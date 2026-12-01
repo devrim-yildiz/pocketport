@@ -21,7 +21,7 @@ class Bundle:
     unity_version: str = ""
     assemblies: list = field(default_factory=list)
     has_steam_api: bool = False
-    issues: list = field(default_factory=list)   # reasons PortKit will not port this bundle
+    issues: list = field(default_factory=list)   # reasons Pocketport will not port this bundle
 
 
 def read_plist(path):

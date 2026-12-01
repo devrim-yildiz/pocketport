@@ -8,7 +8,7 @@ __pycache__/
 *.pyc
 .DS_Store
 # The engine's generated per-module profiles and its own work folders
-engine/recomp/profiles/portkit-*.json
+engine/recomp/profiles/pocketport-*.json
 engine/toolchain/
 engine/build/
 engine/cache/

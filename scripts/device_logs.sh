@@ -14,8 +14,8 @@ if [ "${1:-}" = "--seconds" ]; then SECS="$2"; shift 2; fi
 DEV="${1:-}"
 # No device given: the only paired iPhone/iPad, else stop with the list.
 if [ -z "$DEV" ]; then
-  DEV="$(python3 -c 'from portkit import signing; d=signing.devices(); print(d[0]["id"] if len(d)==1 else "")')"
-  [ -n "$DEV" ] || { echo "several or no devices paired: pass one (python3 -m portkit doctor lists them)"; exit 2; }
+  DEV="$(python3 -c 'from pocketport import signing; d=signing.devices(); print(d[0]["id"] if len(d)==1 else "")')"
+  [ -n "$DEV" ] || { echo "several or no devices paired: pass one (python3 -m pocketport doctor lists them)"; exit 2; }
 fi; WORD="${2:-nscryption}"
 OUT="build/device-logs/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$OUT/crashes"
 echo "== device $DEV -> $OUT"

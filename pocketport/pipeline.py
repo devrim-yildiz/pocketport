@@ -38,7 +38,7 @@ def preflight(cand, b, module):
     for issue in b.issues:
         out.append(("error", issue))
     if b.engine != "unity-mono":
-        out.append(("error", f"engine '{b.engine}': PortKit ports Unity Mono games"))
+        out.append(("error", f"engine '{b.engine}': Pocketport ports Unity Mono games"))
     if module is None:
         out.append(("error", "no module for this game: add modules/<id>/module.json"))
         return out
@@ -72,7 +72,7 @@ def steam_notes(cand, b, module):
 def _stage(cand, b, module, log):
     dest = os.path.join(paths.STAGED, module.id, os.path.basename(cand.app))
     if os.path.exists(dest):
-        shutil.rmtree(dest)           # only ever inside PortKit's own build/staged
+        shutil.rmtree(dest)           # only ever inside Pocketport's own build/staged
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     log(f"staging {cand.app} -> {dest}")
     if subprocess.run(["cp", "-cR", cand.app, dest], capture_output=True).returncode != 0:
@@ -85,7 +85,7 @@ def _stage(cand, b, module, log):
 
 
 def _write_profile(module, log):
-    path = os.path.join(paths.ENGINE, "recomp", "profiles", f"portkit-{module.id}.json")
+    path = os.path.join(paths.ENGINE, "recomp", "profiles", f"pocketport-{module.id}.json")
     with open(path, "w") as f:
         json.dump(module.engine_profile(), f, indent=2)
     log(f"engine profile: {path}")
@@ -131,7 +131,7 @@ def _package(work, module, version, log, unsigned=False):
     import shutil, tempfile
     zipper = shutil.which("zip")
     if zipper:
-        tmp = tempfile.mkdtemp(prefix="portkit-ipa-", dir=paths.OUTPUT)
+        tmp = tempfile.mkdtemp(prefix="pocketport-ipa-", dir=paths.OUTPUT)
         try:
             os.makedirs(os.path.join(tmp, "Payload"))
             os.symlink(app, os.path.join(tmp, "Payload", os.path.basename(app)))
@@ -177,7 +177,7 @@ def _prepare_stamp(module):
         for dirpath, dirs, files in sorted(os.walk(root)):
             dirs[:] = sorted(d for d in dirs if d not in ("bin", "obj"))
             for n in sorted(files):
-                if n.startswith("portkit-") or n.endswith((".meta", ".pyc")):
+                if n.startswith("pocketport-") or n.endswith((".meta", ".pyc")):
                     continue
                 full = os.path.join(dirpath, n)
                 h.update(os.path.relpath(full, paths.ENGINE).encode())
@@ -221,14 +221,14 @@ def plan(cand, b, module, team, mode="ipa", device=None, bundle_id=None, sign=No
         env["RECOMP_UNSIGNED"] = "1"
     engine = [sys.executable, "-I", os.path.join(paths.ENGINE, "recomp.py")]
     # Resume: once Unity has written the Xcode project (and inject saved Unity's own data as
-    # shell-data), a rerun skips the slow Unity stages. PORTKIT_FRESH=1 rebuilds everything.
+    # shell-data), a rerun skips the slow Unity stages. POCKETPORT_FRESH=1 rebuilds everything.
     stamp_now = _prepare_stamp(module)
     stamp_path = os.path.join(work, ".prepare-stamp")
     stamp_old = open(stamp_path).read() if os.path.exists(stamp_path) else None
     resumable = (os.path.isdir(os.path.join(work, "xcode", "Unity-iPhone.xcodeproj"))
                  and os.path.isdir(os.path.join(work, "shell-data"))
                  and stamp_old == stamp_now
-                 and os.environ.get("PORTKIT_FRESH") != "1")
+                 and os.environ.get("POCKETPORT_FRESH") != "1")
     stages = ["inject", "xcode"] if resumable else ["prepare", "player", "inject", "xcode"]
     unity = engine + ["unity", staged, *stages, "--team", team, "--work", work]
     if bundle_id:

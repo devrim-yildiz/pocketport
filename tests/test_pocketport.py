@@ -12,7 +12,7 @@ import urllib.request
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from portkit import bundle, discover, ipa_check, modules, paths, pipeline, server, vdf  # noqa: E402
+from pocketport import bundle, discover, ipa_check, modules, paths, pipeline, server, vdf  # noqa: E402
 
 INFO = {"CFBundleIdentifier": "com.DanielMullinsGames.Inscryption", "CFBundleShortVersionString": "1.10.01m",
         "CFBundleName": "Inscryption",
@@ -224,8 +224,8 @@ class Pipeline(unittest.TestCase):
             pipeline.plan(self.c, self.b, self.m, "", "ipa")
 
     def test_plan_commands(self):
-        os.environ["PORTKIT_FRESH"] = "1"
-        self.addCleanup(os.environ.pop, "PORTKIT_FRESH", None)
+        os.environ["POCKETPORT_FRESH"] = "1"
+        self.addCleanup(os.environ.pop, "POCKETPORT_FRESH", None)
         steps = pipeline.plan(self.c, self.b, self.m, "ABCDE12345", "install", "UDID-1")
         text = pipeline.describe(steps)
         self.assertIn("prepare player inject xcode --team ABCDE12345", text)
@@ -246,9 +246,9 @@ class Server(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(base + "/api/games")
         self.assertEqual(e.exception.code, 403)
-        req = urllib.request.Request(base + "/api/games", headers={"X-PortKit-Token": "tok"})
+        req = urllib.request.Request(base + "/api/games", headers={"X-Pocketport-Token": "tok"})
         self.assertIn("games", json.load(urllib.request.urlopen(req)))
-        req = urllib.request.Request(base + "/api/games", headers={"X-PortKit-Token": "tok", "Host": "evil.example"})
+        req = urllib.request.Request(base + "/api/games", headers={"X-Pocketport-Token": "tok", "Host": "evil.example"})
         with self.assertRaises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(req)
         self.assertEqual(e.exception.code, 403)

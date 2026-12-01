@@ -777,7 +777,7 @@ def player(game, work, unity, bundle_id, team):
     # Headless (-batchmode) first. Some Unity versions, notably 2021.3 on a recent macOS, will not use the
     # Hub's Personal licence without a window and abort with "Failed to activate/update license"; the same
     # editor started with a window licenses fine. So one licence failure retries with a window (it opens
-    # briefly and quits itself). PORTKIT_UNITY_GUI=1 starts with the window.
+    # briefly and quits itself). POCKETPORT_UNITY_GUI=1 starts with the window.
     def attempt(gui):
         flags = [] if gui else ["-batchmode", "-nographics", "-quit"]
         if os.path.exists(logfile):
@@ -796,7 +796,7 @@ def player(game, work, unity, bundle_id, team):
             return False
         return "Failed to activate/update license" in text or "Access token is unavailable" in text
 
-    gui = os.environ.get("PORTKIT_UNITY_GUI") == "1"
+    gui = os.environ.get("POCKETPORT_UNITY_GUI") == "1"
     ok = attempt(gui)
     if not ok and not gui and licence_failure():
         log("Unity could not use your licence headless; retrying once with a window (it closes itself)")

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>PortKit</title>
+<html lang="en"><head><meta charset="utf-8"><title>Pocketport</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#1d1d1f;--mut:#6e6e73;--card:#f5f5f7;--line:#d2d2d7;--acc:#0a66d6;--ok:#1a7f37;--warn:#9a6700;--err:#cf222e}
@@ -20,14 +20,14 @@ pre{background:var(--card);padding:12px;border-radius:10px;max-height:340px;over
 .steps span{display:inline-block;margin:2px 6px 2px 0;padding:2px 8px;border-radius:6px;background:var(--card);font-size:12px}.steps .cur{background:var(--acc);color:#fff}
 hr{border:0;border-top:1px solid var(--line);margin:20px 0}.mut{color:var(--mut)}
 </style></head><body>
-<header><h1>PortKit <span class="mut" id="ver"></span></h1><span id="xcode" class="mut"></span>
+<header><h1>Pocketport <span class="mut" id="ver"></span></h1><span id="xcode" class="mut"></span>
 <button id="rescan">Rescan</button><button id="addf">Add folder…</button></header>
 <main><aside id="list"></aside>
 <section id="detail"><p class="mut">Pick a game on the left.</p>
 <hr><h3>Check an .ipa</h3><div class="row"><input id="ipapath" size="46" placeholder="/path/to/Game.ipa"><button id="chk">Check</button></div><div id="ipaout"></div></section></main>
 <script>
 const T="__TOKEN__";let games=[],sel=null,signing=null,poll=null;
-const api=(p,b)=>fetch(p,{method:b?"POST":"GET",headers:{"X-PortKit-Token":T,"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined}).then(r=>r.json());
+const api=(p,b)=>fetch(p,{method:b?"POST":"GET",headers:{"X-Pocketport-Token":T,"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined}).then(r=>r.json());
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 async function load(){const r=await api("/api/games");games=r.games;document.getElementById("ver").textContent="v"+r.version;drawList()}
 function drawList(){const el=document.getElementById("list");

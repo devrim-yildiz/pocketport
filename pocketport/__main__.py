@@ -13,7 +13,7 @@ def cmd_scan(a):
     if a.json:
         print(json.dumps(games, indent=2)); return 0
     if not games:
-        print("no Unity games found. Open the UI (portkit) and use Add folder for games in other places.")
+        print("no Unity games found. Open the UI (pocketport) and use Add folder for games in other places.")
     for g in games:
         print(f"{g['status']:9} {g['name']}  {g['version']}  Unity {g['unity']}  [{g['store']}]  module: {g['module'] or '-'}")
         for c in g["checks"]:
@@ -26,7 +26,7 @@ def _pick(st, key, folders=()):
     for gid, (cand, b, mod) in st.games.items():
         if key in (gid, cand.app) or key.lower() in (cand.title or b.name).lower():
             return cand, b, mod
-    raise SystemExit(f"no game matches '{key}' (portkit scan lists them)")
+    raise SystemExit(f"no game matches '{key}' (pocketport scan lists them)")
 
 
 class Events:
@@ -128,7 +128,7 @@ def cmd_doctor(a):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="portkit")
+    p = argparse.ArgumentParser(prog="pocketport")
     sub = p.add_subparsers(dest="cmd")
     sub.add_parser("ui", help="open the app (default)").add_argument("--no-browser", action="store_true")
     s = sub.add_parser("scan"); s.add_argument("--json", action="store_true"); s.add_argument("--folder", action="append", default=[], help="also look for game .app bundles in this folder"); s.set_defaults(fn=cmd_scan)

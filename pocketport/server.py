@@ -1,4 +1,4 @@
-"""PortKit's local UI: a small web server on 127.0.0.1 that scans for games, lists teams and devices,
+"""Pocketport's local UI: a small web server on 127.0.0.1 that scans for games, lists teams and devices,
 runs a port in the background and shows its log. Requests need the per-run token in the page, and the
 Host header must be local, so another web page cannot drive it."""
 import hashlib
@@ -102,7 +102,7 @@ def make_handler(state, token, port):
             self.wfile.write(data)
 
         def _auth(self):
-            return self._ok() and self.headers.get("X-PortKit-Token") == token
+            return self._ok() and self.headers.get("X-Pocketport-Token") == token
 
         def do_GET(self):
             if not self._ok():
@@ -157,7 +157,7 @@ def serve(open_browser=True, port=0):
     state, token = State(), secrets.token_urlsafe(24)
     httpd = ThreadingHTTPServer(("127.0.0.1", port), lambda *a, **k: make_handler(state, token, 0)(*a, **k))
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
-    print(f"PortKit {__version__} at {url}   (Ctrl-C to stop)")
+    print(f"Pocketport {__version__} at {url}   (Ctrl-C to stop)")
     if open_browser:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:

@@ -17,13 +17,13 @@ while [ $# -gt 0 ]; do case "$1" in
 {
   echo "== $(date) on $(sw_vers -productVersion 2>/dev/null) $(uname -m)"
   echo "== python: $(python3 --version)   xcode: $(xcodebuild -version 2>&1 | head -1)   dotnet: $(dotnet --version 2>&1 | head -1)"
-  python3 -m portkit doctor
-  [ -n "$TEAM" ] || TEAM="$(python3 -c 'from portkit import signing; t=signing.teams(); print(t[0]["id"] if len(t)==1 else "")')"
-  [ -n "$DEVICE" ] || DEVICE="$(python3 -c 'from portkit import signing; d=signing.devices(); print(d[0]["id"] if len(d)==1 else "")')"
+  python3 -m pocketport doctor
+  [ -n "$TEAM" ] || TEAM="$(python3 -c 'from pocketport import signing; t=signing.teams(); print(t[0]["id"] if len(t)==1 else "")')"
+  [ -n "$DEVICE" ] || DEVICE="$(python3 -c 'from pocketport import signing; d=signing.devices(); print(d[0]["id"] if len(d)==1 else "")')"
   echo "== team: ${TEAM:-NONE}  device: ${DEVICE:-NONE}"
-  python3 -m portkit scan ${FOLDERS[@]+"${FOLDERS[@]}"}
+  python3 -m pocketport scan ${FOLDERS[@]+"${FOLDERS[@]}"}
   if [ "$IPA_ONLY" = 1 ]; then
-    python3 -m portkit build Inscryption ${FOLDERS[@]+"${FOLDERS[@]}"}
+    python3 -m pocketport build Inscryption ${FOLDERS[@]+"${FOLDERS[@]}"}
     RC=$?; echo "== build exit: $RC"
     if [ "$RC" = 0 ] && [ -n "$PROFILE" ]; then
       echo "== sign with your profile and install"
@@ -38,7 +38,7 @@ while [ $# -gt 0 ]; do case "$1" in
   fi
   if [ -z "$TEAM" ]; then echo "STOP: no single team found. Sign in to Xcode (Settings > Accounts) or pass --team."; exit 3; fi
   MODE=(); [ "$IPA_ONLY" = 0 ] && [ -n "$DEVICE" ] && MODE=(--device "$DEVICE" --install)
-  python3 -m portkit build Inscryption ${FOLDERS[@]+"${FOLDERS[@]}"} --team "$TEAM" ${MODE[@]+"${MODE[@]}"}
+  python3 -m pocketport build Inscryption ${FOLDERS[@]+"${FOLDERS[@]}"} --team "$TEAM" ${MODE[@]+"${MODE[@]}"}
   echo "== exit: $?"
 } 2>&1 | tee "$LOG"
 echo; echo "Log saved to $PWD/$LOG"

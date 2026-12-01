@@ -1,4 +1,4 @@
-"""Your Apple developer teams and paired devices, read from the Mac. PortKit never sees an Apple ID
+"""Your Apple developer teams and paired devices, read from the Mac. Pocketport never sees an Apple ID
 password: you sign in once in Xcode (Settings > Accounts) and Xcode's automatic signing does the rest."""
 import json
 import os
