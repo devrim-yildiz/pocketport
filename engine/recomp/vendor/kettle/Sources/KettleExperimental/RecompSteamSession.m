@@ -614,6 +614,19 @@ static void Heartbeat(RSLink *link, int seconds)
     });
 }
 
+// Friends and the Steam profile show a session as "In-Game" only while its persona is online. A session that
+// never says so still counts playtime but stays invisible, so it says Online once logged on. Not marked as
+// set by the user (field 5), so a state the player picked in a Steam client elsewhere is not overridden.
+static void SendPersonaOnline(void)
+{
+    rs_pb_writer w = {0};
+    rs_pb_varint(&w, 1, 1);      // persona_state: Online
+    rs_pb_bool(&w, 5, false);    // persona_set_by_user
+    [gLink send:RS_ClientChangeStatus body:w.data length:w.length jobName:NULL routing:0 timeout:0 reply:nil];
+    rs_pb_free(&w);
+    RLOG("persona: online, so Steam shows the game being played");
+}
+
 void RS_SendGamesPlayed(void)
 {
     if (RecompSteam_State() != RecompSteamLoggedOn) return;
@@ -706,6 +719,7 @@ static void OnLoggedOn(const RecompSteamMessage *msg)
     Heartbeat(gLink, beat > 0 ? beat : 9);
     SetState(RecompSteamLoggedOn);
     RS_PlayingLoggedOn();
+    SendPersonaOnline();
     RS_SendGamesPlayed();   // Deny: at once; Allow: once Steam said nobody plays elsewhere
     TicketsOnLogon();
 }

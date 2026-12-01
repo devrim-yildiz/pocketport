@@ -159,7 +159,7 @@ def _for_mac(rule):
     return not plats or any(str(v).lower() in ("macos", "all") for v in plats.values())
 
 
-def mac_folder(rule, u, log=print):
+def mac_folder(rule, u, log=print, saves=None):
     """(Mac root name, path under it) of one savefiles rule after the MacOS root override."""
     root, path = rule.get("root", ""), _slashes(rule.get("path", ""))
     for o in _entries(u.get("rootoverrides")):
@@ -173,6 +173,10 @@ def mac_folder(rule, u, log=print):
                 path = _slashes(_slashes(t.get("replace", "")) + path[len(find):])
         break
     if root not in MAC_ROOTS:
+        # Steam's game-install folder: on iOS only where the port moved the game's saves to (the profile's
+        # saves block "gameinstall": the app-container folder, e.g. "Documents"); the app bundle is read-only.
+        if root.lower() == "gameinstall" and saves and saves.get("gameinstall") is not None:
+            return "gameinstall", path
         log(f"Steam Cloud: rule {rule.get('root')}/{rule.get('path')} has no Mac folder ({root}); skipped")
         return None
     return root, path
@@ -199,11 +203,21 @@ def rules(appid, u, saves, platform="ios", log=print):
     for r in _entries(u.get("savefiles")):
         if not _for_mac(r):
             continue
-        mac = mac_folder(r, u, log)
+        mac = mac_folder(r, u, log, saves if platform != "mac" else None)
         if not mac:
             continue
         root, path = mac
         cloud = f"%{r.get('root', '')}%" + (_slashes(r.get("path", "")) + "/" if r.get("path") else "")
+        if root == "gameinstall":
+            # The port redirects the game's own save folder (dataPath/..) to the profile's folder, so the rule's
+            # own path applies there; the MacOS override's addpath (e.g. "Inscryption.app", the Mac's dataPath/..)
+            # describes the Mac layout only.
+            own = _slashes(r.get("path", ""))
+            local = "/".join(p for p in (saves["gameinstall"].strip("/"), own) if p)
+            log(f"Steam Cloud: rule {r.get('root')}/{r.get('path', '')} -> {local or '(container)'}/ (the port's save folder)")
+            out.append({"cloud": cloud, "local": local.rstrip("/") + "/" if local else "",
+                        "pattern": r.get("pattern") or "*", "recursive": str(r.get("recursive", "0")) == "1"})
+            continue
         mac_path = "/".join(p for p in (MAC_ROOTS[root], path) if p)
         if platform == "mac":
             local = mac_path
