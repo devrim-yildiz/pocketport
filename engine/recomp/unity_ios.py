@@ -1085,8 +1085,10 @@ def adopt_scene_lifecycle(xcode):
         if not n:
             continue
         src = src.replace("[UIScreen mainScreen].bounds", "RecompScreenBounds()").replace("[[UIScreen mainScreen] bounds]", "RecompScreenBounds()")
-        first = src.find("#include") if src.find("#include") >= 0 else src.find("#import")
-        src = BOUNDS_DECL + src if first < 0 else src[:first] + BOUNDS_DECL + src[first:]
+        # after the last top-level #include/#import, where CGRect is known
+        incs = list(re.finditer(r"^#(?:include|import)\b.*$", src, re.M))
+        at = incs[-1].end() + 1 if incs else 0
+        src = src[:at] + BOUNDS_DECL + src[at:]
         with open(path, "w") as f:
             f.write(src)
         log(f"scene lifecycle: {rel}: {n} use(s) of the main screen's size now follow the scene")
