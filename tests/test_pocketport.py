@@ -221,7 +221,11 @@ class Pipeline(unittest.TestCase):
         with self.assertRaises(pipeline.PortError):
             pipeline.plan(self.c, self.b, self.m, "TEAM", "install", None)
         with self.assertRaises(pipeline.PortError):
-            pipeline.plan(self.c, self.b, self.m, "", "ipa")
+            pipeline.plan(self.c, self.b, self.m, "", "install", "UDID-1")
+        # An .ipa needs no team: it is built unsigned for the user's own signing.
+        titles = [st.title for st in pipeline.plan(self.c, self.b, self.m, "", "ipa")]
+        self.assertTrue(any("unsigned" in t for t in titles))
+        self.assertFalse(any("entitlements" in t for t in titles))
 
     def test_plan_commands(self):
         os.environ["POCKETPORT_FRESH"] = "1"
@@ -257,3 +261,17 @@ class Server(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
 
+
+class EventsStream(unittest.TestCase):
+    def test_engine_progress_and_outputs(self):
+        import io, json as _json, contextlib
+        from pocketport.__main__ import Events
+        ev, buf = Events(), io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            ev.log('@@{"kind": "progress", "fraction": 0.5, "detail": "Compiling: 400 of 800 files"}')
+            ev.log("warning: something soft")
+            ev.log("ipa: /tmp/out/Game-1.0.ipa")
+        lines = [_json.loads(l) for l in buf.getvalue().splitlines()]
+        self.assertEqual(lines[0], {"type": "progress", "fraction": 0.5, "detail": "Compiling: 400 of 800 files"})
+        self.assertEqual(lines[1]["level"], "warn")
+        self.assertEqual(ev.outputs, ["/tmp/out/Game-1.0.ipa"])
